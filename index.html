@@ -642,88 +642,13 @@
 </script>
   
   <script>
-const ALLOWED_ROLES = ["siswa", "guru", "operator"];
-const loginPanel = document.getElementById("loginPanel");
-const profilePanel = document.getElementById("profilePanel");
-const profileRoleBadge = document.getElementById("profileRoleBadge");
-const profileRoleText = document.getElementById("profileRoleText");
-const profileUser = document.getElementById("profileUser");
-const indexLogoutBtn = document.getElementById("indexLogoutBtn");
-
-const ROLE_LABELS = {
-  siswa: "Siswa / Peserta Ujian",
-  guru: "Guru / Pengampu Mapel",
-  operator: "Operator / Proktor"
-};
-
-function renderAuthState() {
-  const role = (localStorage.getItem("cbt_role") || "").toLowerCase();
-  const user = (localStorage.getItem("cbt_user") || "").trim();
-  const isLoggedIn = ALLOWED_ROLES.includes(role) && user.length > 0;
-
-  if (isLoggedIn) {
-    loginPanel.style.display = "none";
-    profilePanel.style.display = "flex";
-    profileRoleBadge.textContent = role.toUpperCase();
-    profileRoleText.textContent = ROLE_LABELS[role] || role;
-    profileUser.textContent = user;
-  } else {
-    loginPanel.style.display = "flex";
-    profilePanel.style.display = "none";
-  }
-}
-
-renderAuthState();
-
-// Pastikan saat submit login langsung menyimpan & menampilkan profil (atau pindah ke dashboard)
-loginForm.addEventListener("submit", (e) => {
-  e.preventDefault();
-  const role = roleInput.value;
-  const user = usernameInput.value.trim();
-  if (!user) return;
-
-  localStorage.setItem("cbt_role", role);
-  localStorage.setItem("cbt_user", user);
-  loginStatus.textContent = `Login ${role.toUpperCase()} (${user}) berhasil, mengarahkan...`;
-
-  setTimeout(() => {
-    window.location.href = "dashboard.html";
-  }, 500);
-});
-
-indexLogoutBtn.addEventListener("click", () => {
-  localStorage.removeItem("cbt_role");
-  localStorage.removeItem("cbt_user");
-  localStorage.removeItem("cbt_exam_token");
-  renderAuthState();
-});
-    // Mode Gelap / Terang
-    const htmlEl = document.documentElement;
-    const themeToggle = document.getElementById("themeToggle");
-    const themeIcon = document.getElementById("themeIcon");
-    const themeLabel = document.getElementById("themeLabel");
-
-    function applyTheme(theme) {
-      htmlEl.setAttribute("data-theme", theme);
-      localStorage.setItem("cbt_theme", theme);
-      const isDark = theme === "dark";
-      themeIcon.textContent = isDark ? "☀️" : "🌙";
-      themeLabel.textContent = isDark ? "Mode Terang" : "Mode Gelap";
-    }
-
-    applyTheme(localStorage.getItem("cbt_theme") || "light");
-
-    themeToggle.addEventListener("click", () => {
-      const nextTheme = htmlEl.getAttribute("data-theme") === "dark" ? "light" : "dark";
-      applyTheme(nextTheme);
-    });
-
-    // Tab Peran Login (Siswa / Guru / Operator)
-    const tabs = document.querySelectorAll(".role-tab");
-    const roleInput = document.getElementById("roleInput");
-    const usernameLabel = document.getElementById("usernameLabel");
-    const usernameInput = document.getElementById("username");
-    const submitBtn = document.getElementById("submitBtn");
+  (function () {
+    const ALLOWED_ROLES = ["siswa", "guru", "operator"];
+    const ROLE_LABELS = {
+      siswa: "Siswa / Peserta Ujian",
+      guru: "Guru / Pengampu Mapel",
+      operator: "Operator / Proktor"
+    };
 
     const roleConfig = {
       siswa: {
@@ -743,36 +668,137 @@ indexLogoutBtn.addEventListener("click", () => {
       }
     };
 
-    tabs.forEach((tab) => {
-      tab.addEventListener("click", () => {
-        const role = tab.dataset.role;
-        tabs.forEach((t) => {
-          const active = t === tab;
-          t.classList.toggle("active", active);
-          t.setAttribute("aria-selected", String(active));
-        });
-        roleInput.value = role;
-        usernameLabel.textContent = roleConfig[role].label;
-        usernameInput.placeholder = roleConfig[role].placeholder;
-        submitBtn.textContent = roleConfig[role].button;
-      });
-    });
+    // Elemen Auth & Profil
+    const loginPanel = document.getElementById("loginPanel");
+    const profilePanel = document.getElementById("profilePanel");
+    const profileRoleBadge = document.getElementById("profileRoleBadge");
+    const profileRoleText = document.getElementById("profileRoleText");
+    const profileUser = document.getElementById("profileUser");
+    const indexLogoutBtn = document.getElementById("indexLogoutBtn");
 
-    // Simulasi submit (ganti fetch ke endpoint auth API/PHP Anda bila sudah siap)
+    // Elemen Form Login
+    const tabs = document.querySelectorAll(".role-tab");
+    const roleInput = document.getElementById("roleInput");
+    const usernameLabel = document.getElementById("usernameLabel");
+    const usernameInput = document.getElementById("username");
+    const submitBtn = document.getElementById("submitBtn");
     const loginForm = document.getElementById("loginForm");
     const loginStatus = document.getElementById("loginStatus");
 
-    loginForm.addEventListener("submit", (e) => {
-      e.preventDefault();
-      const role = roleInput.value;
-      const user = usernameInput.value.trim();
-      localStorage.setItem("cbt_role", role);
-      localStorage.setItem("cbt_user", user);
-      loginStatus.textContent = `Login ${role.toUpperCase()} (${user}) terverifikasi, mengarahkan...`;
-      setTimeout(() => {
-        window.location.href = "dashboard.html";
-      }, 600);
+    // 1. Mode Gelap / Terang
+    const htmlEl = document.documentElement;
+    const themeToggle = document.getElementById("themeToggle");
+    const themeIcon = document.getElementById("themeIcon");
+    const themeLabel = document.getElementById("themeLabel");
+
+    function applyTheme(theme) {
+      const nextTheme = theme === "dark" ? "dark" : "light";
+      htmlEl.setAttribute("data-theme", nextTheme);
+      try {
+        localStorage.setItem("cbt_theme", nextTheme);
+      } catch (_) {}
+
+      const isDark = nextTheme === "dark";
+      if (themeIcon) themeIcon.textContent = isDark ? "☀️" : "🌙";
+      if (themeLabel) themeLabel.textContent = isDark ? "Mode Terang" : "Mode Gelap";
+    }
+
+    let savedTheme = "light";
+    try {
+      savedTheme = localStorage.getItem("cbt_theme") || "light";
+    } catch (_) {}
+    applyTheme(savedTheme);
+
+    if (themeToggle) {
+      themeToggle.addEventListener("click", () => {
+        const current = htmlEl.getAttribute("data-theme");
+        applyTheme(current === "dark" ? "light" : "dark");
+      });
+    }
+
+    // 2. Render Status Login / Profil
+    function renderAuthState() {
+      let role = "";
+      let user = "";
+      try {
+        role = (localStorage.getItem("cbt_role") || "").toLowerCase();
+        user = (localStorage.getItem("cbt_user") || "").trim();
+      } catch (_) {}
+
+      const isLoggedIn = ALLOWED_ROLES.includes(role) && user.length > 0;
+
+      if (loginPanel && profilePanel) {
+        if (isLoggedIn) {
+          loginPanel.style.display = "none";
+          profilePanel.style.display = "flex";
+          if (profileRoleBadge) profileRoleBadge.textContent = role.toUpperCase();
+          if (profileRoleText) profileRoleText.textContent = ROLE_LABELS[role] || role;
+          if (profileUser) profileUser.textContent = user;
+        } else {
+          loginPanel.style.display = "flex";
+          profilePanel.style.display = "none";
+        }
+      }
+    }
+
+    renderAuthState();
+
+    // 3. Tab Peran Login (Siswa / Guru / Operator)
+    function selectRole(role) {
+      const normalized = roleConfig[role] ? role : "siswa";
+      tabs.forEach((t) => {
+        const active = t.dataset.role === normalized;
+        t.classList.toggle("active", active);
+        t.setAttribute("aria-selected", String(active));
+      });
+      if (roleInput) roleInput.value = normalized;
+      if (usernameLabel) usernameLabel.textContent = roleConfig[normalized].label;
+      if (usernameInput) usernameInput.placeholder = roleConfig[normalized].placeholder;
+      if (submitBtn) submitBtn.textContent = roleConfig[normalized].button;
+    }
+
+    tabs.forEach((tab) => {
+      tab.addEventListener("click", () => {
+        selectRole((tab.dataset.role || "siswa").toLowerCase());
+      });
     });
-  </script>
+
+    selectRole((roleInput && roleInput.value) || "siswa");
+
+    // 4. Submit Login (satu listener saja)
+    if (loginForm) {
+      loginForm.addEventListener("submit", (e) => {
+        e.preventDefault();
+        const role = ((roleInput && roleInput.value) || "siswa").toLowerCase();
+        const user = (usernameInput && usernameInput.value.trim()) || "";
+        if (!user) return;
+
+        try {
+          localStorage.setItem("cbt_role", role);
+          localStorage.setItem("cbt_user", user);
+        } catch (_) {}
+
+        if (loginStatus) {
+          loginStatus.textContent = `Login ${role.toUpperCase()} (${user}) terverifikasi, mengarahkan...`;
+        }
+        setTimeout(() => {
+          window.location.href = "dashboard.html";
+        }, 500);
+      });
+    }
+
+    // 5. Logout di halaman index
+    if (indexLogoutBtn) {
+      indexLogoutBtn.addEventListener("click", () => {
+        try {
+          localStorage.removeItem("cbt_role");
+          localStorage.removeItem("cbt_user");
+          localStorage.removeItem("cbt_exam_token");
+        } catch (_) {}
+        renderAuthState();
+      });
+    }
+  })();
+</script>
 </body>
 </html>

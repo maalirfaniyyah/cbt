@@ -441,6 +441,7 @@
       }
     }
   </style>
+  <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
 </head>
 <body>
   <aside class="sidebar">
@@ -765,27 +766,62 @@
 
     selectRole((roleInput && roleInput.value) || "siswa");
 
-    // 4. Submit Login (satu listener saja)
-    if (loginForm) {
-      loginForm.addEventListener("submit", (e) => {
-        e.preventDefault();
-        const role = ((roleInput && roleInput.value) || "siswa").toLowerCase();
-        const user = (usernameInput && usernameInput.value.trim()) || "";
-        if (!user) return;
+   // Inisialisasi Supabase (ganti dengan kredensial dari Project Settings > API)
+const SUPABASE_URL = "https://jxntjhbvpssbpclqtsnb.supabase.co";
+const SUPABASE_ANON_KEY = "sb_publishable_VRvyKl5XTmpso8VPUvk4oA_2m07I6ye";
+const supabaseClient = supabase.createClient(SUPABASE_URL, SUPABASE_ANON_KEY);
 
-        try {
-          localStorage.setItem("cbt_role", role);
-          localStorage.setItem("cbt_user", user);
-        } catch (_) {}
+// Ganti bagian // 4. Submit Login menjadi seperti ini:
+if (loginForm) {
+  loginForm.addEventListener("submit", async (e) => {
+    e.preventDefault();
+    const role = ((roleInput && roleInput.value) || "siswa").toLowerCase();
+    const user = (usernameInput && usernameInput.value.trim()) || "";
+    const passwordInput = document.getElementById("password");
+    const pass = (passwordInput && passwordInput.value.trim()) || "";
 
-        if (loginStatus) {
-          loginStatus.textContent = `Login ${role.toUpperCase()} (${user}) terverifikasi, mengarahkan...`;
-        }
-        setTimeout(() => {
-          window.location.href = "dashboard.html";
-        }, 500);
-      });
+    if (!user || !pass) return;
+
+    if (loginStatus) {
+      loginStatus.textContent = "Memverifikasi akun ke server...";
     }
+    if (submitBtn) submitBtn.disabled = true;
+
+    // Cek data ke tabel users_cbt di Supabase
+    const { data, error } = await supabaseClient
+      .from("users_cbt")
+      .select("username, role, nama_lengkap")
+      .eq("username", user)
+      .eq("password", pass)
+      .eq("role", role)
+      .single();
+
+    if (submitBtn) submitBtn.disabled = false;
+
+    if (error || !data) {
+      if (loginStatus) {
+        loginStatus.style.color = "#dc2626";
+        loginStatus.textContent = "Username, password/token, atau peran tidak sesuai.";
+      }
+      return;
+    }
+
+    // Simpan sesi ke localStorage jika valid
+    try {
+      localStorage.setItem("cbt_role", data.role);
+      localStorage.setItem("cbt_user", data.nama_lengkap || data.username);
+    } catch (_) {}
+
+    if (loginStatus) {
+      loginStatus.style.color = "var(--accent)";
+      loginStatus.textContent = `Login ${data.role.toUpperCase()} berhasil, mengarahkan...`;
+    }
+
+    setTimeout(() => {
+      window.location.href = "dashboard.html";
+    }, 500);
+  });
+}
 
     // 5. Logout di halaman index
     if (indexLogoutBtn) {

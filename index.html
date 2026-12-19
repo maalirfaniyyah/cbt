@@ -403,24 +403,25 @@ HTML
       </div>
     </div>
 
-    <nav class="nav-group">
-      <div class="nav-label">Home</div>
-      <a class="nav-item active" href="dashboard.html">Dashboard</a>
-      <a class="nav-item" href="dashboard.html#data-umum">Data Umum</a>
-      <a class="nav-item" href="dashboard.html#data-ujian">Data Ujian</a>
-      <a class="nav-item" href="dashboard.html#pengumuman">Pengumuman</a>
+    <nav class="nav-group" id="sidebarNav">
+  <div class="nav-label">Home</div>
+  <a class="nav-item active" href="index.html" aria-current="page">Home</a>
+  <a class="nav-item" href="dashboard.html">Dashboard</a>
+  <a class="nav-item" href="dashboard.html#data-umum">Data Umum</a>
+  <a class="nav-item" href="dashboard.html#data-ujian">Data Ujian</a>
+  <a class="nav-item" href="dashboard.html#pengumuman">Pengumuman</a>
 
-      <div class="nav-label">Pelaksanaan</div>
-      <a class="nav-item" href="dashboard.html#pelaksanaan">Pelaksanaan Ujian</a>
+  <div class="nav-label">Pelaksanaan</div>
+  <a class="nav-item" href="dashboard.html#pelaksanaan">Pelaksanaan Ujian</a>
 
-      <div class="nav-label">Rapor</div>
-      <a class="nav-item" href="dashboard.html#setting-rapor">Setting Rapor</a>
+  <div class="nav-label">Rapor</div>
+  <a class="nav-item" href="dashboard.html#setting-rapor">Setting Rapor</a>
 
-      <div class="nav-label">Pengaturan</div>
-      <a class="nav-item" href="dashboard.html#profile-sekolah">Profile Sekolah</a>
-      <a class="nav-item" href="dashboard.html#user-management">User Management</a>
-      <a class="nav-item" href="dashboard.html#database">Database</a>
-    </nav>
+  <div class="nav-label">Pengaturan</div>
+  <a class="nav-item" href="dashboard.html#profile-sekolah">Profile Sekolah</a>
+  <a class="nav-item" href="dashboard.html#user-management">User Management</a>
+  <a class="nav-item" href="dashboard.html#database">Database</a>
+</nav>
   </aside>
 
   <main class="main">
@@ -445,59 +446,132 @@ HTML
         </p>
       </section>
 
-      <section class="login-card">
-        <div>
-          <h2 class="login-title">Login Sistem CBT</h2>
-          <p class="login-sub">Masuk sesuai hak akses akun Anda</p>
-        </div>
+<!-- Tampil saat BELUM login -->
+<section class="login-card" id="loginPanel">
+  <div>
+    <h2 class="login-title">Login Sistem CBT</h2>
+    <p class="login-sub">Masuk sesuai hak akses akun Anda</p>
+  </div>
 
-        <div class="role-tabs" role="tablist" aria-label="Pilih peran login">
-          <button type="button" class="role-tab active" data-role="siswa" role="tab" aria-selected="true">Siswa</button>
-          <button type="button" class="role-tab" data-role="guru" role="tab" aria-selected="false">Guru</button>
-          <button type="button" class="role-tab" data-role="operator" role="tab" aria-selected="false">Operator</button>
-        </div>
+  <div class="role-tabs" role="tablist" aria-label="Pilih peran login">
+    <button type="button" class="role-tab active" data-role="siswa" role="tab" aria-selected="true">Siswa</button>
+    <button type="button" class="role-tab" data-role="guru" role="tab" aria-selected="false">Guru</button>
+    <button type="button" class="role-tab" data-role="operator" role="tab" aria-selected="false">Operator</button>
+  </div>
 
-        <form id="loginForm" style="display:flex;flex-direction:column;gap:14px;">
-          <input type="hidden" id="roleInput" name="role" value="siswa" />
+  <form id="loginForm" style="display:flex;flex-direction:column;gap:14px;">
+    <input type="hidden" id="roleInput" name="role" value="siswa" />
 
-          <div class="field">
-            <label for="username" id="usernameLabel">NISN / Nomor Peserta</label>
-            <input
-              type="text"
-              id="username"
-              name="username"
-              placeholder="Masukkan NISN atau nomor peserta"
-              required
-            />
-          </div>
+    <div class="field">
+      <label for="username" id="usernameLabel">NISN / Nomor Peserta</label>
+      <input type="text" id="username" name="username" placeholder="Masukkan NISN atau nomor peserta" required />
+    </div>
 
-          <div class="field">
-            <label for="password">Password / Token Ujian</label>
-            <input
-              type="password"
-              id="password"
-              name="password"
-              placeholder="Masukkan password atau token"
-              required
-            />
-          </div>
+    <div class="field">
+      <label for="password">Password / Token Ujian</label>
+      <input type="password" id="password" name="password" placeholder="Masukkan password atau token" required />
+    </div>
 
-          <div class="form-row">
-            <label class="checkbox-wrap">
-              <input type="checkbox" id="remember" />
-              <span>Ingat sesi</span>
-            </label>
-            <a href="dashboard.html" style="color:var(--accent);text-decoration:none;font-weight:600;">Buka Dashboard</a>
-          </div>
+    <div class="form-row">
+      <label class="checkbox-wrap">
+        <input type="checkbox" id="remember" />
+        <span>Ingat sesi</span>
+      </label>
+      <a href="dashboard.html" style="color:var(--accent);text-decoration:none;font-weight:600;">Buka Dashboard</a>
+    </div>
 
-          <button type="submit" class="submit-btn" id="submitBtn">Masuk sebagai Siswa</button>
-          <div class="login-status" id="loginStatus" aria-live="polite"></div>
-        </form>
-      </section>
+    <button type="submit" class="submit-btn" id="submitBtn">Masuk sebagai Siswa</button>
+    <div class="login-status" id="loginStatus" aria-live="polite"></div>
+  </form>
+</section>
+
+<!-- Tampil saat SUDAH login -->
+<section class="login-card" id="profilePanel" style="display:none;">
+  <span class="pill" id="profileRoleBadge" style="align-self:flex-start;">SISWA</span>
+  <div>
+    <h2 class="login-title">Profil Pengguna Aktif</h2>
+    <p class="login-sub">Sesi login CBT Anda sudah aktif</p>
+  </div>
+
+  <div style="display:flex;flex-direction:column;gap:10px;padding:16px;border-radius:12px;background:var(--input-bg);border:1px solid var(--border);">
+    <div>
+      <div style="font-size:12px;color:var(--text-muted);">Identitas / Username</div>
+      <div id="profileUser" style="font-size:16px;font-weight:700;margin-top:2px;">-</div>
+    </div>
+    <div>
+      <div style="font-size:12px;color:var(--text-muted);">Peran Akun</div>
+      <div id="profileRoleText" style="font-size:14px;font-weight:600;margin-top:2px;">-</div>
+    </div>
+    <div>
+      <div style="font-size:12px;color:var(--text-muted);">Satuan Pendidikan</div>
+      <div style="font-size:14px;font-weight:600;margin-top:2px;">MA Al-Irfaniyyah</div>
+    </div>
+  </div>
+
+  <div style="display:flex;gap:10px;flex-wrap:wrap;">
+    <a href="dashboard.html" class="submit-btn" style="text-align:center;text-decoration:none;flex:1;">Buka Dashboard</a>
+    <button type="button" id="indexLogoutBtn" class="theme-btn" style="justify-content:center;">Keluar</button>
+  </div>
+</section>
     </div>
   </main>
 
   <script>
+const ALLOWED_ROLES = ["siswa", "guru", "operator"];
+const loginPanel = document.getElementById("loginPanel");
+const profilePanel = document.getElementById("profilePanel");
+const profileRoleBadge = document.getElementById("profileRoleBadge");
+const profileRoleText = document.getElementById("profileRoleText");
+const profileUser = document.getElementById("profileUser");
+const indexLogoutBtn = document.getElementById("indexLogoutBtn");
+
+const ROLE_LABELS = {
+  siswa: "Siswa / Peserta Ujian",
+  guru: "Guru / Pengampu Mapel",
+  operator: "Operator / Proktor"
+};
+
+function renderAuthState() {
+  const role = (localStorage.getItem("cbt_role") || "").toLowerCase();
+  const user = (localStorage.getItem("cbt_user") || "").trim();
+  const isLoggedIn = ALLOWED_ROLES.includes(role) && user.length > 0;
+
+  if (isLoggedIn) {
+    loginPanel.style.display = "none";
+    profilePanel.style.display = "flex";
+    profileRoleBadge.textContent = role.toUpperCase();
+    profileRoleText.textContent = ROLE_LABELS[role] || role;
+    profileUser.textContent = user;
+  } else {
+    loginPanel.style.display = "flex";
+    profilePanel.style.display = "none";
+  }
+}
+
+renderAuthState();
+
+// Pastikan saat submit login langsung menyimpan & menampilkan profil (atau pindah ke dashboard)
+loginForm.addEventListener("submit", (e) => {
+  e.preventDefault();
+  const role = roleInput.value;
+  const user = usernameInput.value.trim();
+  if (!user) return;
+
+  localStorage.setItem("cbt_role", role);
+  localStorage.setItem("cbt_user", user);
+  loginStatus.textContent = `Login ${role.toUpperCase()} (${user}) berhasil, mengarahkan...`;
+
+  setTimeout(() => {
+    window.location.href = "dashboard.html";
+  }, 500);
+});
+
+indexLogoutBtn.addEventListener("click", () => {
+  localStorage.removeItem("cbt_role");
+  localStorage.removeItem("cbt_user");
+  localStorage.removeItem("cbt_exam_token");
+  renderAuthState();
+});
     // Mode Gelap / Terang
     const htmlEl = document.documentElement;
     const themeToggle = document.getElementById("themeToggle");

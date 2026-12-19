@@ -494,8 +494,18 @@ HTML
  </div>
     </div>
       
-  <a class="nav-item" href="dashboard.html#database">Database</a>
-</nav>
+  <div class="nav-dropdown" data-roles="operator">
+  <button type="button" class="nav-toggle" aria-expanded="false" aria-controls="submenuDatabase">
+    <span>Database</span>
+    <span class="chevron">▾</span>
+  </button>
+  <div class="nav-submenu" id="submenuDatabase">
+    <a class="nav-item nav-subitem" href="dashboard.html#database-backup" data-roles="operator">Backup</a>
+    <a class="nav-item nav-subitem" href="dashboard.html#database-data-manager" data-roles="operator">Data Manager</a>
+  </div>
+</div>
+
+  </nav>
   </aside>
 
   <main class="main">

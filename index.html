@@ -787,14 +787,18 @@ if (loginForm) {
     }
     if (submitBtn) submitBtn.disabled = true;
 
-    // Cek data ke tabel users_cbt di Supabase
-    const { data, error } = await supabaseClient
-      .from("users_cbt")
-      .select("username, role, nama_lengkap")
-      .eq("username", user)
-      .eq("password", pass)
-      .eq("role", role)
-      .single();
+  // Tentukan kolom pengecekan berdasarkan peran: siswa pakai token_ujian, guru/operator pakai password
+const kolomKunci = role === "siswa" ? "token_ujian" : "password";
+
+// Cek data ke tabel users_cbt di Supabase
+const { data, error } = await supabaseClient
+  .from("users_cbt")
+  .select("username, role, nama_lengkap")
+  .eq("username", user)
+  .eq(kolomKunci, pass)
+  .eq("role", role)
+  .eq("is_aktif", true)
+  .single();
 
     if (submitBtn) submitBtn.disabled = false;
 

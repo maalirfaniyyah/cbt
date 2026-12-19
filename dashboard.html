@@ -183,5 +183,75 @@
       } catch (_) {}
     });
   </script>
+  <script>
+  (function () {
+    const ALLOWED_ROLES = ["siswa", "guru", "operator"];
+    const role = (localStorage.getItem("cbt_role") || "").toLowerCase();
+    const user = localStorage.getItem("cbt_user") || "";
+
+    // 1. Wajib login: jika belum ada peran valid, kembalikan ke halaman utama/login
+    if (!ALLOWED_ROLES.includes(role)) {
+      window.location.replace("index.html");
+      return;
+    }
+
+    // 2. Sembunyikan menu yang tidak sesuai peran
+    document.querySelectorAll("#sidebarNav [data-roles]").forEach((el) => {
+      const roles = el.dataset.roles.split(",").map((r) => r.trim());
+      if (!roles.includes(role)) {
+        el.style.display = "none";
+      }
+    });
+
+    // 3. Sembunyikan label grup jika seluruh menu di bawahnya tersembunyi
+    document.querySelectorAll("#sidebarNav .nav-label").forEach((label) => {
+      let next = label.nextElementSibling;
+      let hasVisibleItem = false;
+      while (next && !next.classList.contains("nav-label")) {
+        if (next.classList.contains("nav-item") && next.style.display !== "none") {
+          hasVisibleItem = true;
+          break;
+        }
+        next = next.nextElementSibling;
+      }
+      label.style.display = hasVisibleItem ? "" : "none";
+    });
+
+    // 4. Proteksi akses langsung via hash/section (#database, #user-management, dll.)
+    const SECTION_ROLES = {
+      "#profile-sekolah": ["operator"],
+      "#user-management": ["operator"],
+      "#database": ["operator"],
+      "#setting-rapor": ["guru", "operator"],
+      "#data-umum": ["guru", "operator"],
+      "#data-ujian": ["guru", "operator"]
+    };
+
+    function guardSection() {
+      const hash = window.location.hash || "#dashboard";
+      const required = SECTION_ROLES[hash];
+      if (required && !required.includes(role)) {
+        alert("Akses ditolak untuk peran " + role.toUpperCase() + ".");
+        window.location.hash = "#dashboard";
+      }
+    }
+
+    window.addEventListener("hashchange", guardSection);
+    guardSection();
+
+    // 5. Tampilkan info pengguna aktif (opsional, jika elemen tersedia)
+    const badgeEl = document.getElementById("activeUserBadge");
+    if (badgeEl) {
+      badgeEl.textContent = `${role.toUpperCase()}${user ? " • " + user : ""}`;
+    }
+
+    // 6. Helper logout (pasang ke tombol Keluar)
+    window.logoutCBT = function () {
+      localStorage.removeItem("cbt_role");
+      localStorage.removeItem("cbt_user");
+      window.location.replace("index.html");
+    };
+  })();
+</script>
 </body>
 </html>

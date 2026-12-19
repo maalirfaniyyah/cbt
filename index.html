@@ -1,4 +1,3 @@
-HTML
 <!DOCTYPE html>
 <html lang="id" data-theme="light">
 <head>
@@ -114,7 +113,7 @@ HTML
       display: block;
       text-decoration: none;
       color: var(--sidebar-text);
-      font-size: 13.5px;
+      font-size: 13px;
       padding: 9px 12px;
       border-radius: 8px;
       transition: background 0.15s ease;
@@ -179,7 +178,8 @@ HTML
   font-size: 13px;
   padding: 7px 12px;
 }
-    /* Area Kanan */
+  
+/* Area Kanan */
     .main {
       flex: 1;
       padding: 24px;
@@ -273,7 +273,7 @@ HTML
     }
 
     .basmalah-latin {
-      font-size: 15px;
+      font-size: 13px;
       font-style: italic;
       color: var(--text-muted);
     }
@@ -453,7 +453,7 @@ HTML
     </div>
 
     <nav class="nav-group" id="sidebarNav">
-  <a class="nav-label active" href="index.html" aria-current="page">Home</a>
+  <a class="nav-label active" href="index.html">Home</a>
   <a class="nav-item" href="dashboard.html">Dashboard</a>
   <div class="nav-dropdown open" data-roles="guru,operator">
   <button type="button" class="nav-toggle" aria-expanded="true" aria-controls="submenuDataUmum">
@@ -469,7 +469,8 @@ HTML
     <a class="nav-item nav-subitem" href="dashboard.html#ekstrakurikuler" data-roles="guru,operator">Ekstrakurikuler</a>
     <a class="nav-item nav-subitem" href="dashboard.html#guru" data-roles="operator">Guru</a>
   </div>
-</div>
+
+  </div>
   <a class="nav-item" href="dashboard.html#data-ujian">Data Ujian</a>
   <a class="nav-item" href="dashboard.html#pengumuman">Pengumuman</a>
 
@@ -481,29 +482,29 @@ HTML
 
   <div class="nav-label">Pengaturan</div>
     <a class="nav-item" href="dashboard.html#profile-sekolah">Profile Sekolah</a>
-      
+    
   <div class="nav-dropdown" data-roles="operator">
     <button type="button" class="nav-toggle" aria-expanded="false" aria-controls="submenuManajemenPengguna">
     <span>Manajemen Pengguna</span>
     <span class="chevron">▾</span>
     </button>
-  <div class="nav-submenu" id="submenuManajemenPengguna">
+    <div class="nav-submenu" id="submenuManajemenPengguna">
     <a class="nav-item nav-subitem" href="dashboard.html#manajemen-pengguna-administrator" data-roles="operator">Administrator</a>
     <a class="nav-item nav-subitem" href="dashboard.html#manajemen-pengguna-guru" data-roles="operator">Guru</a>
     <a class="nav-item nav-subitem" href="dashboard.html#manajemen-pengguna-siswa" data-roles="operator">Siswa</a>
- </div>
     </div>
+  </div>
       
   <div class="nav-dropdown" data-roles="operator">
-  <button type="button" class="nav-toggle" aria-expanded="false" aria-controls="submenuDatabase">
+    <button type="button" class="nav-toggle" aria-expanded="false" aria-controls="submenuDatabase">
     <span>Database</span>
     <span class="chevron">▾</span>
-  </button>
-  <div class="nav-submenu" id="submenuDatabase">
+    </button>
+    <div class="nav-submenu" id="submenuDatabase">
     <a class="nav-item nav-subitem" href="dashboard.html#database-backup" data-roles="operator">Backup</a>
     <a class="nav-item nav-subitem" href="dashboard.html#database-data-manager" data-roles="operator">Data Manager</a>
-  </div>
-</div>
+    </div>
+ </div>
 
   </nav>
   </aside>

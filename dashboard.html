@@ -196,12 +196,22 @@
     }
 
     // 2. Sembunyikan menu yang tidak sesuai peran
-    document.querySelectorAll("#sidebarNav [data-roles]").forEach((el) => {
-      const roles = el.dataset.roles.split(",").map((r) => r.trim());
-      if (!roles.includes(role)) {
-        el.style.display = "none";
-      }
-    });
+    document.querySelectorAll("#sidebarNav .nav-dropdown").forEach((dropdown) => {
+  const allowedParent = (dropdown.dataset.roles || "")
+    .split(",")
+    .map((r) => r.trim())
+    .filter(Boolean);
+  if (allowedParent.length && !allowedParent.includes(role)) {
+    dropdown.style.display = "none";
+    return;
+  }
+  const visibleSubItems = Array.from(dropdown.querySelectorAll(".nav-subitem")).filter(
+    (item) => item.style.display !== "none"
+  );
+  if (visibleSubItems.length === 0) {
+    dropdown.style.display = "none";
+  }
+});
 
     // 3. Sembunyikan label grup jika seluruh menu di bawahnya tersembunyi
     document.querySelectorAll("#sidebarNav .nav-label").forEach((label) => {
@@ -219,13 +229,16 @@
 
     // 4. Proteksi akses langsung via hash/section (#database, #user-management, dll.)
     const SECTION_ROLES = {
-      "#profile-sekolah": ["operator"],
-      "#user-management": ["operator"],
-      "#database": ["operator"],
-      "#setting-rapor": ["guru", "operator"],
-      "#data-umum": ["guru", "operator"],
-      "#data-ujian": ["guru", "operator"]
-    };
+  "#profile-sekolah": ["operator"],
+  "#manajemen-pengguna-administrator": ["operator"],
+  "#manajemen-pengguna-guru": ["operator"],
+  "#manajemen-pengguna-siswa": ["operator"],
+  "#user-management": ["operator"], // alias lama jika masih ada bookmark
+  "#database": ["operator"],
+  "#setting-rapor": ["guru", "operator"],
+  "#data-umum": ["guru", "operator"],
+  "#data-ujian": ["guru", "operator"]
+};
 
     function guardSection() {
       const hash = window.location.hash || "#dashboard";

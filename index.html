@@ -474,14 +474,26 @@ HTML
   <a class="nav-item" href="dashboard.html#pengumuman">Pengumuman</a>
 
   <div class="nav-label">Pelaksanaan</div>
-  <a class="nav-item" href="dashboard.html#pelaksanaan">Pelaksanaan Ujian</a>
+    <a class="nav-item" href="dashboard.html#pelaksanaan">Pelaksanaan Ujian</a>
 
   <div class="nav-label">Rapor</div>
-  <a class="nav-item" href="dashboard.html#setting-rapor">Setting Rapor</a>
+    <a class="nav-item" href="dashboard.html#setting-rapor">Setting Rapor</a>
 
   <div class="nav-label">Pengaturan</div>
-  <a class="nav-item" href="dashboard.html#profile-sekolah">Profile Sekolah</a>
-  <a class="nav-item" href="dashboard.html#user-management">User Management</a>
+    <a class="nav-item" href="dashboard.html#profile-sekolah">Profile Sekolah</a>
+      
+  <div class="nav-dropdown" data-roles="operator">
+    <button type="button" class="nav-toggle" aria-expanded="false" aria-controls="submenuManajemenPengguna">
+    <span>Manajemen Pengguna</span>
+    <span class="chevron">▾</span>
+    </button>
+  <div class="nav-submenu" id="submenuManajemenPengguna">
+    <a class="nav-item nav-subitem" href="dashboard.html#manajemen-pengguna-administrator" data-roles="operator">Administrator</a>
+    <a class="nav-item nav-subitem" href="dashboard.html#manajemen-pengguna-guru" data-roles="operator">Guru</a>
+    <a class="nav-item nav-subitem" href="dashboard.html#manajemen-pengguna-siswa" data-roles="operator">Siswa</a>
+ </div>
+    </div>
+      
   <a class="nav-item" href="dashboard.html#database">Database</a>
 </nav>
   </aside>

@@ -228,13 +228,15 @@
     });
 
     // 4. Proteksi akses langsung via hash/section (#database, #user-management, dll.)
-    const SECTION_ROLES = {
+   const SECTION_ROLES = {
   "#profile-sekolah": ["operator"],
   "#manajemen-pengguna-administrator": ["operator"],
   "#manajemen-pengguna-guru": ["operator"],
   "#manajemen-pengguna-siswa": ["operator"],
-  "#user-management": ["operator"], // alias lama jika masih ada bookmark
+  "#user-management": ["operator"],
   "#database": ["operator"],
+  "#database-backup": ["operator"],
+  "#database-data-manager": ["operator"],
   "#setting-rapor": ["guru", "operator"],
   "#data-umum": ["guru", "operator"],
   "#data-ujian": ["guru", "operator"]

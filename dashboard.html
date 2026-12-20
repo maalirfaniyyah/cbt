@@ -1026,4 +1026,111 @@
       }
 
       function openFlyout(item, anchorBtn) {
-        if (!isMiniRail
+        if (!isMiniRailActive()) return;
+        clearHideTimer();
+
+        const rect = anchorBtn.getBoundingClientRect();
+        const hasChildren = Array.isArray(item.children) && item.children.length > 0;
+
+        let html = `<div class="mini-flyout-title">${item.icon ? `${item.icon} ` : ""}${item.title}</div>`;
+
+        if (hasChildren) {
+          item.children.forEach((child) => {
+            html += `<button type="button" class="nav-btn" data-flyout-child="${child}">${child}</button>`;
+          });
+        } else {
+          html += `<button type="button" class="nav-btn" data-flyout-single="${item.title}">Buka ${item.title}</button>`;
+        }
+
+        flyout.innerHTML = html;
+        flyout.classList.add("show");
+        activeAnchorBtn = anchorBtn;
+
+        const flyoutHeight = flyout.offsetHeight;
+        const top = Math.min(
+          Math.max(12, rect.top),
+          window.innerHeight - flyoutHeight - 12
+        );
+        flyout.style.top = `${top}px`;
+
+        flyout.querySelectorAll("[data-flyout-child]").forEach((btn) => {
+          btn.addEventListener("click", () => {
+            const child = btn.getAttribute("data-flyout-child");
+            const groupLi = anchorBtn.closest(".nav-group-item");
+            if (groupLi) {
+              groupLi.classList.add("open");
+              const matchingSubBtn = Array.from(groupLi.querySelectorAll(".submenu .nav-btn"))
+                .find((b) => b.textContent.trim() === child);
+              selectMenu(`${item.title} / ${child}`, matchingSubBtn || anchorBtn);
+            }
+            hideFlyout();
+          });
+        });
+
+        flyout.querySelectorAll("[data-flyout-single]").forEach((btn) => {
+          btn.addEventListener("click", () => {
+            selectMenu(item.title, anchorBtn);
+            hideFlyout();
+          });
+        });
+      }
+
+      const topItems = cfg.tree.filter((i) => !i.section);
+      const topLis = Array.from(navList.children).filter((li) => !li.classList.contains("nav-group"));
+
+      topItems.forEach((item, idx) => {
+        const li = topLis[idx];
+        const anchorBtn = li?.querySelector(":scope > .nav-btn");
+        if (!li || !anchorBtn) return;
+
+        li.addEventListener("mouseenter", () => openFlyout(item, anchorBtn));
+        li.addEventListener("mouseleave", () => {
+          hideTimer = setTimeout(hideFlyout, 140);
+        });
+      });
+
+      flyout.addEventListener("mouseenter", clearHideTimer);
+      flyout.addEventListener("mouseleave", () => {
+        hideTimer = setTimeout(hideFlyout, 120);
+      });
+
+      menuBtn.addEventListener("click", hideFlyout);
+      window.addEventListener("resize", hideFlyout);
+      window.addEventListener("scroll", hideFlyout, true);
+      document.addEventListener("click", (e) => {
+        if (!flyout.contains(e.target) && e.target !== activeAnchorBtn && !activeAnchorBtn?.contains(e.target)) {
+          hideFlyout();
+        }
+      });
+    })();
+
+    applySavedSidebarState();
+    mobileMQ.addEventListener("change", applySavedSidebarState);
+
+    menuBtn.addEventListener("click", () => {
+      if (mobileMQ.matches) {
+        document.body.classList.toggle("sidebar-open");
+      } else {
+        const collapsed = document.body.classList.toggle("sidebar-collapsed");
+        localStorage.setItem(SIDEBAR_STORAGE_KEY, String(collapsed));
+      }
+      syncMenuAria();
+    });
+
+    document.getElementById("panelActionBtn").addEventListener("click", () => {
+      const tokenStat = cfg.stats.find((s) => s.label === "Token");
+      if (tokenStat) {
+        const chars = "ABCDEFGHJKLMNPQRSTUVWXYZ23456789";
+        tokenStat.value = Array.from({ length: 6 }, () => chars[Math.floor(Math.random() * chars.length)]).join("");
+        renderStats(cfg.stats);
+      }
+    });
+
+    logoutBtn.addEventListener("click", () => {
+      sessionStorage.removeItem("cbt_role");
+      sessionStorage.removeItem("cbt_user");
+      window.location.href = "index.html";
+    });
+  </script>
+</body>
+</html>

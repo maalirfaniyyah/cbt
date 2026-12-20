@@ -57,29 +57,36 @@
       -webkit-tap-highlight-color: transparent;
     }
 
-    body {
-      font-family: "Plus Jakarta Sans", sans-serif;
+    html, body {
+      height: 100%;
       background: var(--bg);
       color: var(--text);
-      min-height: 100dvh;
+      font-family: "Plus Jakarta Sans", sans-serif;
+    }
+
+    body {
       display: flex;
-      padding-top: env(safe-area-inset-top);
-      padding-bottom: env(safe-area-inset-bottom);
+      min-height: 100dvh;
+      overflow-x: hidden;
       transition: background 0.2s ease, color 0.2s ease;
     }
 
-    /* Sidebar */
+    /* Sidebar penuh tinggi & tidak terpotong */
     .sidebar {
+      position: fixed;
+      top: 0;
+      left: 0;
+      bottom: 0;
       width: var(--sidebar-w);
-      flex-shrink: 0;
       background: var(--surface);
       border-right: 1px solid var(--border);
       display: flex;
       flex-direction: column;
-      position: sticky;
-      top: 0;
-      height: 100dvh;
+      padding-top: env(safe-area-inset-top);
+      padding-bottom: env(safe-area-inset-bottom);
       z-index: 40;
+      overflow: hidden;
+      transition: transform 0.22s ease, background 0.2s ease, border-color 0.2s ease;
     }
 
     .sidebar-head {
@@ -88,6 +95,8 @@
       display: flex;
       align-items: center;
       gap: 10px;
+      background: var(--surface);
+      flex-shrink: 0;
     }
 
     .brand-badge {
@@ -98,6 +107,7 @@
       padding: 9px 11px;
       border-radius: 10px;
       letter-spacing: 0.4px;
+      flex-shrink: 0;
     }
 
     .brand-text h1 {
@@ -113,6 +123,8 @@
 
     .role-pill-wrap {
       padding: 10px 16px 4px;
+      background: var(--surface);
+      flex-shrink: 0;
     }
 
     .role-pill {
@@ -128,14 +140,20 @@
       text-transform: uppercase;
     }
 
+    .nav-wrap {
+      flex: 1 1 auto;
+      min-height: 0;
+      overflow-y: auto;
+      overscroll-behavior: contain;
+      background: var(--surface);
+    }
+
     .nav-list {
       list-style: none;
-      padding: 6px 10px 14px;
+      padding: 6px 10px 16px;
       display: flex;
       flex-direction: column;
       gap: 3px;
-      flex: 1;
-      overflow-y: auto;
     }
 
     .nav-group {
@@ -217,9 +235,11 @@
     .sidebar-foot {
       padding: 12px;
       border-top: 1px solid var(--border);
+      background: var(--surface);
       display: flex;
       flex-direction: column;
       gap: 8px;
+      flex-shrink: 0;
     }
 
     .user-box {
@@ -260,7 +280,7 @@
       display: none;
       position: fixed;
       inset: 0;
-      background: rgba(2, 6, 23, 0.55);
+      background: rgba(2, 6, 23, 0.58);
       z-index: 30;
     }
 
@@ -268,12 +288,15 @@
       display: block;
     }
 
-    /* Main Area */
+    /* Main Area digeser selebar sidebar di desktop */
     .main-wrap {
       flex: 1;
       min-width: 0;
+      margin-left: var(--sidebar-w);
       display: flex;
       flex-direction: column;
+      padding-top: env(safe-area-inset-top);
+      padding-bottom: env(safe-area-inset-bottom);
     }
 
     .topbar {
@@ -436,12 +459,12 @@
         place-items: center;
       }
 
+      .main-wrap {
+        margin-left: 0;
+      }
+
       .sidebar {
-        position: fixed;
-        left: 0;
-        top: 0;
         transform: translateX(-100%);
-        transition: transform 0.22s ease;
       }
 
       .sidebar.open {
@@ -474,7 +497,7 @@
       <span class="role-pill" id="sidebarRoleBadge">Operator</span>
     </div>
 
-    <nav aria-label="Navigasi Dashboard">
+    <nav class="nav-wrap" aria-label="Navigasi Dashboard">
       <ul class="nav-list" id="navList"></ul>
     </nav>
 
@@ -547,29 +570,16 @@
         icon: "🗄️",
         title: "Data Umum",
         children: [
-          "Tahun Pelajaran",
-          "Mata Pelajaran",
-          "Jurusan",
-          "Siswa",
-          "Kelas / Rombel",
-          "Ekstrakurikuler",
-          "Guru"
+          "Tahun Pelajaran", "Mata Pelajaran", "Jurusan", "Siswa",
+          "Kelas / Rombel", "Ekstrakurikuler", "Guru"
         ]
       },
       {
         icon: "🎓",
         title: "Data Ujian",
         children: [
-          "Jenis Ujian",
-          "Sesi",
-          "Ruang",
-          "Atur Ruang/Sesi",
-          "Nomor Peserta",
-          "Bank Soal",
-          "Jadwal",
-          "Alokasi Waktu",
-          "Pengawas",
-          "Token"
+          "Jenis Ujian", "Sesi", "Ruang", "Atur Ruang/Sesi", "Nomor Peserta",
+          "Bank Soal", "Jadwal", "Alokasi Waktu", "Pengawas", "Token"
         ]
       },
       { icon: "📢", title: "Pengumuman" },
@@ -577,28 +587,14 @@
       {
         icon: "📝",
         title: "Pelaksanaan Ujian",
-        children: [
-          "Cetak",
-          "Status Siswa",
-          "Hasil Ujian",
-          "Analisis Soal",
-          "Rekap Nilai"
-        ]
+        children: ["Cetak", "Status Siswa", "Hasil Ujian", "Analisis Soal", "Rekap Nilai"]
       },
       { section: "RAPOR" },
       { icon: "📄", title: "Setting Rapor" },
       { section: "PENGATURAN" },
       { icon: "🏫", title: "Profile Sekolah" },
-      {
-        icon: "👥",
-        title: "User Management",
-        children: ["Administrator", "Guru", "Siswa"]
-      },
-      {
-        icon: "💾",
-        title: "Database",
-        children: ["Backup", "Data Manager"]
-      }
+      { icon: "👥", title: "User Management", children: ["Administrator", "Guru", "Siswa"] },
+      { icon: "💾", title: "Database", children: ["Backup", "Data Manager"] }
     ];
 
     const GURU_TREE = [
@@ -611,13 +607,8 @@
         title: "Ulangan / Ujian",
         open: true,
         children: [
-          "Bank Soal",
-          "Jadwal",
-          "Cetak",
-          "Status Siswa",
-          "Hasil Ujian",
-          "Analisis Soal",
-          "Rekap Nilai"
+          "Bank Soal", "Jadwal", "Cetak", "Status Siswa",
+          "Hasil Ujian", "Analisis Soal", "Rekap Nilai"
         ]
       }
     ];

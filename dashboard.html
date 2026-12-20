@@ -2,271 +2,655 @@
 <html lang="id">
 <head>
   <meta charset="UTF-8" />
-  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-  <title>Dashboard CBT — Alfan</title>
+  <meta
+    name="viewport"
+    content="width=device-width, initial-scale=1.0, viewport-fit=cover"
+  />
+  <meta name="theme-color" content="#0f766e" id="themeColorMeta" />
+  <title>Dashboard — CBT MA Al-Irfaniyyah</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link
+    href="https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:wght@400;500;600;700;800&display=swap"
+    rel="stylesheet"
+  />
   <style>
     :root {
-      --bg: #f4f7f6;
+      --bg: #f1f5f9;
       --surface: #ffffff;
-      --ink: #0f172a;
-      --muted: #64748b;
-      --line: #e2e8f0;
-      --brand: #0f766e;
-      --brand-soft: #ccfbf1;
-      --accent: #d97706;
+      --surface-soft: #f8fafc;
+      --text: #0f172a;
+      --text-muted: #64748b;
+      --border: #e2e8f0;
+      --primary: #0f766e;
+      --primary-hover: #0d5d56;
+      --primary-soft: #ccfbf1;
+      --primary-text: #0f766e;
+      --brand-dark: #0f2926;
+      --danger: #dc2626;
+      --danger-soft: rgba(220, 38, 38, 0.12);
+      --shadow: 0 8px 24px rgba(15, 23, 42, 0.05);
+      --sidebar-w: 264px;
     }
-    * { box-sizing: border-box; }
-    body {
+
+    body.dark {
+      --bg: #0b1215;
+      --surface: #131f24;
+      --surface-soft: #1a2930;
+      --text: #f1f5f9;
+      --text-muted: #94a3b8;
+      --border: #24363d;
+      --primary: #14b8a6;
+      --primary-hover: #0d9488;
+      --primary-soft: rgba(20, 184, 166, 0.16);
+      --primary-text: #5eead4;
+      --brand-dark: #071214;
+      --danger: #f87171;
+      --danger-soft: rgba(248, 113, 113, 0.15);
+      --shadow: 0 10px 28px rgba(0, 0, 0, 0.35);
+    }
+
+    * {
+      box-sizing: border-box;
       margin: 0;
-      font-family: system-ui, -apple-system, Segoe UI, Roboto, sans-serif;
-      background: var(--bg);
-      color: var(--ink);
-      display: grid;
-      grid-template-columns: 250px 1fr;
-      min-height: 100vh;
+      padding: 0;
+      -webkit-tap-highlight-color: transparent;
     }
-    aside {
-      background: #0b1f1d;
-      color: #e2e8f0;
-      padding: 20px 14px;
+
+    body {
+      font-family: "Plus Jakarta Sans", sans-serif;
+      background: var(--bg);
+      color: var(--text);
+      min-height: 100dvh;
+      display: flex;
+      padding-top: env(safe-area-inset-top);
+      padding-bottom: env(safe-area-inset-bottom);
+      transition: background 0.2s ease, color 0.2s ease;
+    }
+
+    /* Sidebar */
+    .sidebar {
+      width: var(--sidebar-w);
+      flex-shrink: 0;
+      background: var(--surface);
+      border-right: 1px solid var(--border);
       display: flex;
       flex-direction: column;
-      gap: 18px;
+      position: sticky;
+      top: 0;
+      height: 100dvh;
+      z-index: 40;
     }
-    .brand {
+
+    .sidebar-head {
+      padding: 18px 16px;
+      border-bottom: 1px solid var(--border);
       display: flex;
       align-items: center;
       gap: 10px;
-      padding: 0 8px;
     }
-    .logo {
-      width: 50px; height: 36px; border-radius: 10px;
-      background: linear-gradient(135deg, #14b8a6, #0f766e);
-      display: grid; place-items: center; font-weight: 700; color: #fff;
+
+    .brand-badge {
+      background: var(--brand-dark);
+      color: #ffffff;
+      font-weight: 800;
+      font-size: 0.8rem;
+      padding: 9px 11px;
+      border-radius: 10px;
+      letter-spacing: 0.4px;
     }
-    .nav-group-title {
-      font-size: 11px; letter-spacing: .08em; text-transform: uppercase;
-      color: #94a3b8; padding: 10px 10px 4px;
+
+    .brand-text h1 {
+      font-size: 0.92rem;
+      font-weight: 800;
+      line-height: 1.2;
     }
-    .nav a {
-      display: flex; justify-content: space-between; align-items: center;
-      color: #cbd5e1; text-decoration: none; padding: 9px 12px;
-      border-radius: 8px; font-size: 14px;
+
+    .brand-text span {
+      font-size: 0.72rem;
+      color: var(--text-muted);
     }
-    .nav a.active, .nav a:hover { background: rgba(255,255,255,.09); color: #fff; }
-    main { padding: 24px; display: flex; flex-direction: column; gap: 20px; }
-    header {
-      display: flex; flex-wrap: wrap; gap: 12px;
-      justify-content: space-between; align-items: center;
-      background: var(--surface); border: 1px solid var(--line);
-      padding: 16px 20px; border-radius: 14px;
+
+    .role-pill-wrap {
+      padding: 12px 16px 6px;
     }
-    .pill {
-      background: var(--brand-soft); color: var(--brand);
-      padding: 6px 12px; border-radius: 999px; font-weight: 600; font-size: 13px;
+
+    .role-pill {
+      display: inline-flex;
+      align-items: center;
+      gap: 6px;
+      font-size: 0.74rem;
+      font-weight: 700;
+      background: var(--primary-soft);
+      color: var(--primary-text);
+      padding: 5px 11px;
+      border-radius: 999px;
+      text-transform: uppercase;
     }
-    .token-btn {
-      border: 1px dashed var(--brand); background: #f0fdfa; color: var(--brand);
-      padding: 6px 12px; border-radius: 8px; font-weight: 700; cursor: pointer;
+
+    .nav-list {
+      list-style: none;
+      padding: 8px 10px;
+      display: flex;
+      flex-direction: column;
+      gap: 4px;
+      flex: 1;
+      overflow-y: auto;
     }
-    .grid-kpis {
+
+    .nav-btn {
+      width: 100%;
+      border: none;
+      background: transparent;
+      color: var(--text-muted);
+      font-family: inherit;
+      font-size: 0.88rem;
+      font-weight: 600;
+      min-height: 44px;
+      padding: 0 12px;
+      border-radius: 11px;
+      cursor: pointer;
+      display: flex;
+      align-items: center;
+      gap: 10px;
+      text-align: left;
+      transition: background 0.15s ease, color 0.15s ease;
+    }
+
+    .nav-btn:hover {
+      background: var(--surface-soft);
+      color: var(--text);
+    }
+
+    .nav-btn.active {
+      background: var(--primary-soft);
+      color: var(--primary-text);
+      font-weight: 700;
+    }
+
+    .sidebar-foot {
+      padding: 12px;
+      border-top: 1px solid var(--border);
+      display: flex;
+      flex-direction: column;
+      gap: 8px;
+    }
+
+    .user-box {
+      background: var(--surface-soft);
+      border: 1px solid var(--border);
+      border-radius: 12px;
+      padding: 10px 12px;
+    }
+
+    .user-box strong {
+      display: block;
+      font-size: 0.84rem;
+      white-space: nowrap;
+      overflow: hidden;
+      text-overflow: ellipsis;
+    }
+
+    .user-box small {
+      font-size: 0.73rem;
+      color: var(--text-muted);
+    }
+
+    .logout-btn {
+      width: 100%;
+      min-height: 44px;
+      border: 1px solid transparent;
+      background: var(--danger-soft);
+      color: var(--danger);
+      font-family: inherit;
+      font-size: 0.86rem;
+      font-weight: 700;
+      border-radius: 11px;
+      cursor: pointer;
+    }
+
+    /* Backdrop Mobile */
+    .backdrop {
+      display: none;
+      position: fixed;
+      inset: 0;
+      background: rgba(2, 6, 23, 0.55);
+      z-index: 30;
+    }
+
+    .backdrop.show {
+      display: block;
+    }
+
+    /* Main Area */
+    .main-wrap {
+      flex: 1;
+      min-width: 0;
+      display: flex;
+      flex-direction: column;
+    }
+
+    .topbar {
+      position: sticky;
+      top: 0;
+      z-index: 20;
+      background: var(--surface);
+      border-bottom: 1px solid var(--border);
+      padding: 12px 18px;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 12px;
+    }
+
+    .topbar-left {
+      display: flex;
+      align-items: center;
+      gap: 10px;
+      min-width: 0;
+    }
+
+    .menu-btn {
+      display: none;
+      width: 42px;
+      height: 42px;
+      border: 1px solid var(--border);
+      background: var(--surface-soft);
+      color: var(--text);
+      border-radius: 10px;
+      font-size: 1.15rem;
+      cursor: pointer;
+      flex-shrink: 0;
+    }
+
+    .page-title {
+      font-size: 1.05rem;
+      font-weight: 800;
+      white-space: nowrap;
+      overflow: hidden;
+      text-overflow: ellipsis;
+    }
+
+    .topbar-actions {
+      display: flex;
+      align-items: center;
+      gap: 8px;
+    }
+
+    .theme-btn {
+      min-height: 40px;
+      padding: 0 12px;
+      border: 1px solid var(--border);
+      background: var(--surface-soft);
+      color: var(--text);
+      font-family: inherit;
+      font-size: 0.8rem;
+      font-weight: 600;
+      border-radius: 10px;
+      cursor: pointer;
+      display: inline-flex;
+      align-items: center;
+      gap: 6px;
+    }
+
+    .content {
+      padding: 20px 18px 32px;
+      max-width: 1120px;
+      width: 100%;
+      display: flex;
+      flex-direction: column;
+      gap: 16px;
+    }
+
+    .stats-grid {
       display: grid;
-      grid-template-columns: repeat(auto-fit, minmax(170px, 1fr));
+      grid-template-columns: repeat(auto-fit, minmax(190px, 1fr));
       gap: 14px;
     }
+
     .card {
-      background: var(--surface); border: 1px solid var(--line);
-      border-radius: 14px; padding: 16px;
+      background: var(--surface);
+      border: 1px solid var(--border);
+      border-radius: 16px;
+      padding: 18px;
+      box-shadow: var(--shadow);
     }
-    .kpi-label { font-size: 12px; color: var(--muted); }
-    .kpi-val { font-size: 26px; font-weight: 700; margin-top: 6px; }
-    .grid-main {
-      display: grid; grid-template-columns: 1.4fr 1fr; gap: 16px;
+
+    .stat-label {
+      font-size: 0.78rem;
+      color: var(--text-muted);
+      font-weight: 600;
     }
-    .notice {
-      border-left: 4px solid var(--accent); background: #fffbeb;
-      padding: 14px 16px; border-radius: 10px; font-size: 14px; line-height: 1.5;
+
+    .stat-value {
+      font-size: 1.55rem;
+      font-weight: 800;
+      margin-top: 6px;
+      color: var(--primary-text);
     }
-    ul.logs { list-style: none; margin: 0; padding: 0; display: grid; gap: 10px; }
-    ul.logs li {
-      display: flex; justify-content: space-between; gap: 8px;
-      font-size: 13px; padding-bottom: 8px; border-bottom: 1px solid var(--line);
+
+    .section-head {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 10px;
+      margin-bottom: 12px;
+      flex-wrap: wrap;
     }
-    @media (max-width: 860px) {
-      body { grid-template-columns: 1fr; }
-      aside { display: none; }
-      .grid-main { grid-template-columns: 1fr; }
+
+    .section-head h2 {
+      font-size: 1rem;
+      font-weight: 800;
+    }
+
+    .btn-primary {
+      min-height: 40px;
+      padding: 0 14px;
+      border: none;
+      background: var(--primary);
+      color: #ffffff;
+      font-family: inherit;
+      font-size: 0.84rem;
+      font-weight: 700;
+      border-radius: 10px;
+      cursor: pointer;
+    }
+
+    .btn-primary:hover {
+      background: var(--primary-hover);
+    }
+
+    .table-wrap {
+      overflow-x: auto;
+    }
+
+    table {
+      width: 100%;
+      border-collapse: collapse;
+      font-size: 0.86rem;
+    }
+
+    th, td {
+      padding: 11px 12px;
+      text-align: left;
+      border-bottom: 1px solid var(--border);
+      white-space: nowrap;
+    }
+
+    th {
+      color: var(--text-muted);
+      font-size: 0.76rem;
+      text-transform: uppercase;
+      letter-spacing: 0.4px;
+    }
+
+    .badge {
+      display: inline-block;
+      padding: 4px 10px;
+      border-radius: 999px;
+      font-size: 0.74rem;
+      font-weight: 700;
+      background: var(--primary-soft);
+      color: var(--primary-text);
+    }
+
+    /* Android / Mobile Drawer */
+    @media (max-width: 900px) {
+      .menu-btn {
+        display: grid;
+        place-items: center;
+      }
+
+      .sidebar {
+        position: fixed;
+        left: 0;
+        top: 0;
+        transform: translateX(-100%);
+        transition: transform 0.22s ease;
+      }
+
+      .sidebar.open {
+        transform: translateX(0);
+      }
+
+      .theme-text {
+        display: none;
+      }
+
+      .content {
+        padding: 14px 12px 28px;
+      }
     }
   </style>
 </head>
 <body>
-  <aside>
-    <div class="brand">
-      <div class="logo">A-CBT</div>
-      <div>
-        <div style="font-weight:700;font-size:15px;">Alfan CBT</div>
-        <div style="font-size:12px;color:#94a3b8;">TP 2026/2027 • Smt I</div>
+  <div class="backdrop" id="backdrop"></div>
+
+  <aside class="sidebar" id="sidebar">
+    <div class="sidebar-head">
+      <div class="brand-badge">A-CBT</div>
+      <div class="brand-text">
+        <h1>MA Al-Irfaniyyah</h1>
+        <span>TP 2026/2027 Smt I</span>
       </div>
     </div>
-    <nav class="nav">
-      <div class="nav-group-title">Home</div>
-      <a class="active" href="#dashboard">Dashboard</a>
-      <a href="#data-umum">Data Umum</a>
-      <a href="#data-ujian">Data Ujian</a>
-      <a href="#pengumuman">Pengumuman</a>
 
-      <div class="nav-group-title">Pelaksanaan</div>
-      <a href="#pelaksanaan">Pelaksanaan Ujian</a>
+    <div class="role-pill-wrap">
+      <span class="role-pill" id="sidebarRoleBadge">Siswa</span>
+    </div>
 
-      <div class="nav-group-title">Rapor</div>
-      <a href="#rapor">Setting Rapor</a>
-
-      <div class="nav-group-title">Pengaturan</div>
-      <a href="#profil">Profile Sekolah</a>
-      <a href="#users">User Management</a>
-      <a href="#database">Database</a>
+    <nav aria-label="Navigasi Dashboard">
+      <ul class="nav-list" id="navList"></ul>
     </nav>
+
+    <div class="sidebar-foot">
+      <div class="user-box">
+        <strong id="userDisplay">Peserta Ujian</strong>
+        <small id="roleSubtext">Akses CBT Aktif</small>
+      </div>
+      <button type="button" class="logout-btn" id="logoutBtn">Keluar</button>
+    </div>
   </aside>
 
-  <main>
-    <header>
-      <div>
-        <h1 style="margin:0;font-size:20px;">Ringkasan Ujian &amp; Akademik</h1>
-        <div style="font-size:13px;color:var(--muted);">Operator Utama: Dikri,S.Pd • Status Jadwal Hari Ini: Kosong</div>
+  <div class="main-wrap">
+    <header class="topbar">
+      <div class="topbar-left">
+        <button type="button" class="menu-btn" id="menuBtn" aria-label="Buka menu">☰</button>
+        <h1 class="page-title" id="pageTitle">Ringkasan</h1>
       </div>
-      <div style="display:flex;gap:10px;align-items:center;">
-        <span class="pill">3 Ruang • 1 Sesi</span>
-        <button class="token-btn" id="copyToken" title="Klik untuk salin">Token: UXFYCV</button>
+      <div class="topbar-actions">
+        <button type="button" class="theme-btn" id="themeToggle" aria-label="Ganti tema">
+          <span id="themeIcon">🌙</span>
+          <span class="theme-text" id="themeText">Mode Gelap</span>
+        </button>
       </div>
     </header>
 
-    <section class="grid-kpis">
-      <div class="card"><div class="kpi-label">Siswa</div><div class="kpi-val">73</div></div>
-      <div class="card"><div class="kpi-label">Rombel</div><div class="kpi-val">3</div></div>
-      <div class="card"><div class="kpi-label">Guru / Wali Kelas</div><div class="kpi-val">18 / 3</div></div>
-      <div class="card"><div class="kpi-label">Bank Soal</div><div class="kpi-val">345</div></div>
-      <div class="card"><div class="kpi-label">Jadwal</div><div class="kpi-val">309</div></div>
-    </section>
+    <main class="content">
+      <section class="stats-grid" id="statsGrid"></section>
 
-    <section class="grid-main">
-      <div class="card" style="display:flex;flex-direction:column;gap:14px;">
-        <h2 style="margin:0;font-size:16px;">Pengumuman Aktif</h2>
-        <div class="notice">
-          <strong>Batas pengisian soal:</strong> 24 November 2026<br />
-          PG: 30 umum (20 Matematika) • Isian Singkat: 10 umum &amp; 10 Matematika • Essay: 5 umum &amp; 5 Matematika.<br />
-          Contoh nama: <code>ASAS_1_SKi_X 2026</code>
+      <section class="card">
+        <div class="section-head">
+          <h2 id="panelHeading">Daftar Aktivitas</h2>
+          <button type="button" class="btn-primary" id="panelActionBtn">Segarkan</button>
         </div>
-        <div style="font-size:13px;color:var(--muted);">
-          Tingkat terpantau: <strong>SEPULUH</strong>, <strong>SEBELAS</strong>, <strong>DUA_BELAS</strong> — tidak ada jadwal penilaian aktif hari ini.
+        <div class="table-wrap">
+          <table>
+            <thead id="tableHead"></thead>
+            <tbody id="tableBody"></tbody>
+          </table>
         </div>
-      </div>
-
-      <div class="card">
-        <h2 style="margin:0 0 12px;font-size:16px;">Aktivitas Login Terbaru</h2>
-        <ul class="logs">
-          <li><span>Ridwan</span><span>19 Des, 07:36</span></li>
-          <li><span>JAELUDIN JAELUDIN</span><span>19 Des, 01:47</span></li>
-          <li><span>MOCHAMMAD AZIZ</span><span>18 Des, 09:05</span></li>
-          <li><span>Ridwan</span><span>17 Des, 04:13</span></li>
-          <li><span>DEDE PUTRI</span><span>15 Des, 12:18</span></li>
-        </ul>
-      </div>
-    </section>
-  </main>
+      </section>
+    </main>
+  </div>
 
   <script>
-    document.getElementById('copyToken').addEventListener('click', async (e) => {
-      try {
-        await navigator.clipboard.writeText('UXFYCV');
-        e.target.textContent = 'Tersalin: UXFYCV';
-        setTimeout(() => (e.target.textContent = 'Token: UXFYCV'), 1800);
-      } catch (_) {}
+    // Tema sinkron dengan index.html
+    const themeToggle = document.getElementById("themeToggle");
+    const themeIcon = document.getElementById("themeIcon");
+    const themeText = document.getElementById("themeText");
+    const themeColorMeta = document.getElementById("themeColorMeta");
+
+    function applyTheme(isDark) {
+      document.body.classList.toggle("dark", isDark);
+      themeIcon.textContent = isDark ? "☀️" : "🌙";
+      themeText.textContent = isDark ? "Mode Terang" : "Mode Gelap";
+      themeColorMeta.setAttribute("content", isDark ? "#0b1215" : "#0f766e");
+      localStorage.setItem("cbt_theme", isDark ? "dark" : "light");
+    }
+    applyTheme(localStorage.getItem("cbt_theme") === "dark");
+    themeToggle.addEventListener("click", () => {
+      applyTheme(!document.body.classList.contains("dark"));
+    });
+
+    // Baca peran dari query string atau sessionStorage
+    const params = new URLSearchParams(window.location.search);
+    const rawRole = (params.get("role") || sessionStorage.getItem("cbt_role") || "siswa").toLowerCase();
+    const role = ["siswa", "guru", "operator"].includes(rawRole) ? rawRole : "siswa";
+    const userId = sessionStorage.getItem("cbt_user") || (role === "siswa" ? "NISN-00821349" : `Akun ${role}`);
+
+    // Konfigurasi menu & data per peran
+    const roleMenus = {
+      siswa: {
+        label: "Siswa",
+        sub: "Panel Peserta Ujian",
+        menus: [
+          { id: "ringkasan", icon: "🏠", title: "Ringkasan" },
+          { id: "jadwal", icon: "📝", title: "Jadwal Ujian" },
+          { id: "hasil", icon: "📊", title: "Riwayat Nilai" },
+          { id: "profil", icon: "👤", title: "Kartu Peserta" }
+        ],
+        stats: [
+          { label: "Ujian Tersedia", value: "2" },
+          { label: "Selesai Dikerjakan", value: "4" },
+          { label: "Rata-rata Nilai", value: "86.5" }
+        ],
+        action: "Mulai Ujian",
+        columns: ["Mata Pelajaran", "Jadwal", "Durasi", "Status"],
+        rows: [
+          ["Bahasa Inggris", "Hari ini, 08:00 WIB", "90 Menit", "Siap"],
+          ["Biologi (IPA)", "Besok, 09:30 WIB", "60 Menit", "Terjadwal"],
+          ["Pendidikan Pancasila", "18 Des 2026", "60 Menit", "Selesai"]
+        ]
+      },
+      guru: {
+        label: "Guru",
+        sub: "Panel Pengajar & Soal",
+        menus: [
+          { id: "ringkasan", icon: "🏠", title: "Ringkasan" },
+          { id: "bank-soal", icon: "📚", title: "Bank Soal" },
+          { id: "sesi-ujian", icon: "⏱️", title: "Sesi & Token" },
+          { id: "rekap", icon: "📈", title: "Rekap Nilai" },
+          { id: "analisis", icon: "🔍", title: "Analisis Butir" }
+        ],
+        stats: [
+          { label: "Paket Soal Aktif", value: "6" },
+          { label: "Peserta Login", value: "38" },
+          { label: "Belum Dikoreksi", value: "5" }
+        ],
+        action: "+ Buat Paket Soal",
+        columns: ["Paket Soal", "Kelas", "Jumlah Soal", "Status"],
+        rows: [
+          ["PAS Bahasa Inggris X", "X IPA / IPS", "40 Butir", "Aktif"],
+          ["Ulangan Ekosistem VII", "VII A - B", "25 Butir", "Draft"],
+          ["Evaluasi Pancasila X", "X MA", "30 Butir", "Selesai"]
+        ]
+      },
+      operator: {
+        label: "Operator",
+        sub: "Panel Manajemen Sistem",
+        menus: [
+          { id: "ringkasan", icon: "🏠", title: "Ringkasan" },
+          { id: "pengguna", icon: "👥", title: "Manajemen User" },
+          { id: "mapel", icon: "🗂️", title: "Mapel & Kelas" },
+          { id: "monitoring", icon: "🖥️", title: "Monitoring Ujian" },
+          { id: "sinkron", icon: "🔄", title: "Sync Supabase" }
+        ],
+        stats: [
+          { label: "Total Siswa", value: "214" },
+          { label: "Guru Terdaftar", value: "19" },
+          { label: "Ujian Berjalan", value: "1" }
+        ],
+        action: "Sync Data",
+        columns: ["Ruang / Sesi", "Pengawas", "Hadir", "Status"],
+        rows: [
+          ["Lab Komputer 1", "Yosef Rahmedi, S.Pd.,Gr.", "32 / 32", "Berlangsung"],
+          ["Ruang Kelas X-A", "Nani Yuningsih, S.Pd.,Gr.", "28 / 30", "Menunggu"],
+          ["Server CBT Lokal", "Operator Madrasah", "Online", "Normal"]
+        ]
+      }
+    };
+
+    const config = roleMenus[role];
+    document.getElementById("sidebarRoleBadge").textContent = config.label;
+    document.getElementById("userDisplay").textContent = userId;
+    document.getElementById("roleSubtext").textContent = config.sub;
+    document.getElementById("panelActionBtn").textContent = config.action;
+
+    // Render Stats
+    const statsGrid = document.getElementById("statsGrid");
+    statsGrid.innerHTML = config.stats
+      .map((s) => `<div class="card"><div class="stat-label">${s.label}</div><div class="stat-value">${s.value}</div></div>`)
+      .join("");
+
+    // Render Table
+    document.getElementById("tableHead").innerHTML =
+      `<tr>${config.columns.map((c) => `<th>${c}</th>`).join("")}</tr>`;
+    document.getElementById("tableBody").innerHTML = config.rows
+      .map((row, idx) => {
+        const cells = row.map((cell, i) =>
+          i === row.length - 1 ? `<td><span class="badge">${cell}</span></td>` : `<td>${cell}</td>`
+        );
+        return `<tr>${cells.join("")}</tr>`;
+      })
+      .join("");
+
+    // Render Sidebar Menus
+    const navList = document.getElementById("navList");
+    const pageTitle = document.getElementById("pageTitle");
+    const panelHeading = document.getElementById("panelHeading");
+
+    navList.innerHTML = config.menus
+      .map((m, i) => `
+        <li>
+          <button type="button" class="nav-btn ${i === 0 ? "active" : ""}" data-menu="${m.title}">
+            <span>${m.icon}</span>
+            <span>${m.title}</span>
+          </button>
+        </li>
+      `)
+      .join("");
+
+    const sidebar = document.getElementById("sidebar");
+    const backdrop = document.getElementById("backdrop");
+
+    function closeDrawer() {
+      sidebar.classList.remove("open");
+      backdrop.classList.remove("show");
+    }
+
+    document.getElementById("menuBtn").addEventListener("click", () => {
+      sidebar.classList.toggle("open");
+      backdrop.classList.toggle("show");
+    });
+    backdrop.addEventListener("click", closeDrawer);
+
+    navList.querySelectorAll(".nav-btn").forEach((btn) => {
+      btn.addEventListener("click", () => {
+        navList.querySelectorAll(".nav-btn").forEach((b) => b.classList.remove("active"));
+        btn.classList.add("active");
+        const title = btn.dataset.menu;
+        pageTitle.textContent = title;
+        panelHeading.textContent = `${title} — ${config.label}`;
+        closeDrawer();
+      });
+    });
+
+    document.getElementById("logoutBtn").addEventListener("click", () => {
+      sessionStorage.removeItem("cbt_role");
+      sessionStorage.removeItem("cbt_user");
+      window.location.href = "index.html";
     });
   </script>
-  <script>
-  (function () {
-    const ALLOWED_ROLES = ["siswa", "guru", "operator"];
-    const role = (localStorage.getItem("cbt_role") || "").toLowerCase();
-    const user = localStorage.getItem("cbt_user") || "";
-
-    // 1. Wajib login: jika belum ada peran valid, kembalikan ke halaman utama/login
-    if (!ALLOWED_ROLES.includes(role)) {
-      window.location.replace("index.html");
-      return;
-    }
-
-    // 2. Sembunyikan menu yang tidak sesuai peran
-    document.querySelectorAll("#sidebarNav .nav-dropdown").forEach((dropdown) => {
-  const allowedParent = (dropdown.dataset.roles || "")
-    .split(",")
-    .map((r) => r.trim())
-    .filter(Boolean);
-  if (allowedParent.length && !allowedParent.includes(role)) {
-    dropdown.style.display = "none";
-    return;
-  }
-  const visibleSubItems = Array.from(dropdown.querySelectorAll(".nav-subitem")).filter(
-    (item) => item.style.display !== "none"
-  );
-  if (visibleSubItems.length === 0) {
-    dropdown.style.display = "none";
-  }
-});
-
-    // 3. Sembunyikan label grup jika seluruh menu di bawahnya tersembunyi
-    document.querySelectorAll("#sidebarNav .nav-label").forEach((label) => {
-      let next = label.nextElementSibling;
-      let hasVisibleItem = false;
-      while (next && !next.classList.contains("nav-label")) {
-        if (next.classList.contains("nav-item") && next.style.display !== "none") {
-          hasVisibleItem = true;
-          break;
-        }
-        next = next.nextElementSibling;
-      }
-      label.style.display = hasVisibleItem ? "" : "none";
-    });
-
-    // 4. Proteksi akses langsung via hash/section (#database, #user-management, dll.)
-   const SECTION_ROLES = {
-  "#profile-sekolah": ["operator"],
-  "#manajemen-pengguna-administrator": ["operator"],
-  "#manajemen-pengguna-guru": ["operator"],
-  "#manajemen-pengguna-siswa": ["operator"],
-  "#user-management": ["operator"],
-  "#database": ["operator"],
-  "#database-backup": ["operator"],
-  "#database-data-manager": ["operator"],
-  "#setting-rapor": ["guru", "operator"],
-  "#data-umum": ["guru", "operator"],
-  "#data-ujian": ["guru", "operator"]
-};
-
-    function guardSection() {
-      const hash = window.location.hash || "#dashboard";
-      const required = SECTION_ROLES[hash];
-      if (required && !required.includes(role)) {
-        alert("Akses ditolak untuk peran " + role.toUpperCase() + ".");
-        window.location.hash = "#dashboard";
-      }
-    }
-
-    window.addEventListener("hashchange", guardSection);
-    guardSection();
-
-    // 5. Tampilkan info pengguna aktif (opsional, jika elemen tersedia)
-    const badgeEl = document.getElementById("activeUserBadge");
-    if (badgeEl) {
-      badgeEl.textContent = `${role.toUpperCase()}${user ? " • " + user : ""}`;
-    }
-
-    // 6. Helper logout (pasang ke tombol Keluar)
-    window.logoutCBT = function () {
-      localStorage.removeItem("cbt_role");
-      localStorage.removeItem("cbt_user");
-      window.location.replace("index.html");
-    };
-  })();
-</script>
 </body>
 </html>

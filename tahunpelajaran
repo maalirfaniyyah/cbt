@@ -1,0 +1,608 @@
+<!DOCTYPE html>
+<html lang="id">
+<head>
+  <meta charset="UTF-8" />
+  <meta
+    name="viewport"
+    content="width=device-width, initial-scale=1.0, viewport-fit=cover"
+  />
+  <meta name="theme-color" content="#0f766e" id="themeColorMeta" />
+  <title>Tahun Pelajaran & Semester — CBT MA Al-Irfaniyyah</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link
+    href="https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:wght@400;500;600;700;800&display=swap"
+    rel="stylesheet"
+  />
+  <style>
+    :root {
+      --bg: #f1f5f9;
+      --surface: #ffffff;
+      --surface-soft: #f8fafc;
+      --text: #0f172a;
+      --text-muted: #64748b;
+      --border: #e2e8f0;
+      --primary: #0f766e;
+      --primary-hover: #0d5d56;
+      --primary-soft: #ccfbf1;
+      --primary-text: #0f766e;
+      --brand-dark: #0f2926;
+      --shadow: 0 8px 24px rgba(15, 23, 42, 0.05);
+    }
+
+    body.dark {
+      --bg: #0b1215;
+      --surface: #131f24;
+      --surface-soft: #1a2930;
+      --text: #f1f5f9;
+      --text-muted: #94a3b8;
+      --border: #24363d;
+      --primary: #14b8a6;
+      --primary-hover: #0d9488;
+      --primary-soft: rgba(20, 184, 166, 0.16);
+      --primary-text: #5eead4;
+      --brand-dark: #071214;
+      --shadow: 0 10px 28px rgba(0, 0, 0, 0.35);
+    }
+
+    * {
+      box-sizing: border-box;
+      margin: 0;
+      padding: 0;
+      -webkit-tap-highlight-color: transparent;
+    }
+
+    body {
+      font-family: "Plus Jakarta Sans", sans-serif;
+      background: var(--bg);
+      color: var(--text);
+      min-height: 100dvh;
+      padding: calc(14px + env(safe-area-inset-top)) 14px calc(28px + env(safe-area-inset-bottom));
+      transition: background 0.2s ease, color 0.2s ease;
+    }
+
+    .container {
+      max-width: 1160px;
+      margin: 0 auto;
+      display: flex;
+      flex-direction: column;
+      gap: 14px;
+    }
+
+    .topbar {
+      background: var(--surface);
+      border: 1px solid var(--border);
+      border-radius: 16px;
+      padding: 12px 16px;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 10px;
+      flex-wrap: wrap;
+      box-shadow: var(--shadow);
+    }
+
+    .brand {
+      display: flex;
+      align-items: center;
+      gap: 10px;
+      min-width: 0;
+    }
+
+    .brand-badge {
+      background: var(--brand-dark);
+      color: #ffffff;
+      font-weight: 800;
+      font-size: 0.8rem;
+      padding: 9px 11px;
+      border-radius: 10px;
+      flex-shrink: 0;
+    }
+
+    .brand-text h1 {
+      font-size: 0.96rem;
+      font-weight: 800;
+      line-height: 1.2;
+    }
+
+    .brand-text span {
+      font-size: 0.75rem;
+      color: var(--text-muted);
+    }
+
+    .topbar-actions {
+      display: flex;
+      align-items: center;
+      gap: 8px;
+      flex-wrap: wrap;
+    }
+
+    .btn-outline,
+    .btn-primary {
+      min-height: 40px;
+      padding: 0 13px;
+      border-radius: 10px;
+      font-family: inherit;
+      font-size: 0.84rem;
+      font-weight: 700;
+      cursor: pointer;
+      display: inline-flex;
+      align-items: center;
+      gap: 6px;
+      text-decoration: none;
+    }
+
+    .btn-outline {
+      border: 1px solid var(--border);
+      background: var(--surface-soft);
+      color: var(--text);
+    }
+
+    .btn-primary {
+      border: none;
+      background: #2563eb;
+      color: #ffffff;
+    }
+
+    .btn-primary:hover {
+      background: #1d4ed8;
+    }
+
+    .card {
+      background: var(--surface);
+      border: 1px solid var(--border);
+      border-radius: 18px;
+      padding: 18px;
+      box-shadow: var(--shadow);
+    }
+
+    .card-head {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 12px;
+      flex-wrap: wrap;
+      padding-bottom: 14px;
+      margin-bottom: 16px;
+      border-bottom: 1px solid var(--border);
+    }
+
+    .card-head h2 {
+      font-size: 1.02rem;
+      font-weight: 800;
+    }
+
+    .tp-grid {
+      display: grid;
+      grid-template-columns: 1.35fr 0.65fr;
+      gap: 18px;
+      align-items: start;
+    }
+
+    .sub-title {
+      font-size: 0.92rem;
+      font-weight: 800;
+      margin-bottom: 10px;
+    }
+
+    .table-wrap {
+      overflow-x: auto;
+      border: 1px solid var(--border);
+      border-radius: 12px;
+    }
+
+    table {
+      width: 100%;
+      border-collapse: collapse;
+      font-size: 0.86rem;
+    }
+
+    th, td {
+      padding: 11px 12px;
+      text-align: center;
+      border-bottom: 1px solid var(--border);
+      white-space: nowrap;
+    }
+
+    th {
+      background: var(--surface-soft);
+      color: var(--text-muted);
+      font-size: 0.78rem;
+      font-weight: 700;
+    }
+
+    tbody tr:last-child td {
+      border-bottom: none;
+    }
+
+    .tp-btn-activate {
+      border: none;
+      background: #2563eb;
+      color: #ffffff;
+      font-family: inherit;
+      font-size: 0.74rem;
+      font-weight: 800;
+      padding: 6px 11px;
+      border-radius: 7px;
+      cursor: pointer;
+    }
+
+    .tp-active-label {
+      color: #16a34a;
+      font-size: 0.8rem;
+      font-weight: 800;
+    }
+
+    .action-group {
+      display: inline-flex;
+      gap: 6px;
+    }
+
+    .btn-edit {
+      border: none;
+      background: #eab308;
+      color: #0f172a;
+      font-family: inherit;
+      font-size: 0.75rem;
+      font-weight: 700;
+      padding: 6px 10px;
+      border-radius: 7px;
+      cursor: pointer;
+    }
+
+    .btn-delete {
+      border: none;
+      background: #dc2626;
+      color: #ffffff;
+      font-family: inherit;
+      font-size: 0.75rem;
+      font-weight: 700;
+      padding: 6px 10px;
+      border-radius: 7px;
+      cursor: pointer;
+    }
+
+    .status-msg {
+      margin-top: 12px;
+      font-size: 0.83rem;
+      color: var(--primary-text);
+      min-height: 20px;
+    }
+
+    /* Modal */
+    .modal-backdrop {
+      position: fixed;
+      inset: 0;
+      background: rgba(2, 6, 23, 0.58);
+      display: none;
+      align-items: center;
+      justify-content: center;
+      padding: 16px;
+      z-index: 60;
+    }
+
+    .modal-backdrop.open {
+      display: flex;
+    }
+
+    .modal-card {
+      width: 100%;
+      max-width: 420px;
+      background: var(--surface);
+      border: 1px solid var(--border);
+      border-radius: 16px;
+      padding: 20px;
+      box-shadow: var(--shadow);
+    }
+
+    .modal-card h3 {
+      font-size: 1rem;
+      font-weight: 800;
+      margin-bottom: 12px;
+    }
+
+    .modal-field {
+      display: flex;
+      flex-direction: column;
+      gap: 6px;
+      margin-bottom: 14px;
+    }
+
+    .modal-field label {
+      font-size: 0.82rem;
+      font-weight: 700;
+    }
+
+    .input-ctl {
+      min-height: 44px;
+      padding: 0 12px;
+      border-radius: 10px;
+      border: 1px solid var(--border);
+      background: var(--surface-soft);
+      color: var(--text);
+      font-family: inherit;
+      font-size: 0.92rem;
+    }
+
+    .modal-actions {
+      display: flex;
+      justify-content: flex-end;
+      gap: 8px;
+    }
+
+    @media (max-width: 900px) {
+      .tp-grid {
+        grid-template-columns: 1fr;
+      }
+
+      .theme-text {
+        display: none;
+      }
+    }
+  </style>
+</head>
+<body>
+  <div class="container">
+    <header class="topbar">
+      <div class="brand">
+        <div class="brand-badge">A-CBT</div>
+        <div class="brand-text">
+          <h1>Tahun Pelajaran dan Semester</h1>
+          <span id="activeHeaderLabel">MA Al-Irfaniyyah • TP 2026/2027 Smt I</span>
+        </div>
+      </div>
+
+      <div class="topbar-actions">
+        <a href="dashboard.html?role=operator" class="btn-outline">← Kembali ke Dashboard</a>
+        <button type="button" class="btn-outline" id="themeToggle" aria-label="Ganti tema">
+          <span id="themeIcon">🌙</span>
+          <span class="theme-text" id="themeText">Mode Gelap</span>
+        </button>
+      </div>
+    </header>
+
+    <main class="card">
+      <div class="card-head">
+        <h2>Atur Tahun Pelajaran dan Semester</h2>
+        <div class="topbar-actions">
+          <button type="button" class="btn-outline" id="reloadBtn">↻ Reload</button>
+          <button type="button" class="btn-primary" id="addTpBtn">+ Tambah Tahun Pelajaran</button>
+        </div>
+      </div>
+
+      <div class="tp-grid">
+        <div>
+          <div class="sub-title">Tahun Pelajaran</div>
+          <div class="table-wrap">
+            <table>
+              <thead>
+                <tr>
+                  <th>No.</th>
+                  <th>Tahun Pelajaran</th>
+                  <th>Status</th>
+                  <th>Aksi</th>
+                </tr>
+              </thead>
+              <tbody id="tpBody"></tbody>
+            </table>
+          </div>
+        </div>
+
+        <div>
+          <div class="sub-title">Semester</div>
+          <div class="table-wrap">
+            <table>
+              <thead>
+                <tr>
+                  <th>No.</th>
+                  <th>Semester</th>
+                  <th>Status</th>
+                </tr>
+              </thead>
+              <tbody id="smtBody"></tbody>
+            </table>
+          </div>
+        </div>
+      </div>
+
+      <div class="status-msg" id="statusMsg"></div>
+    </main>
+  </div>
+
+  <div class="modal-backdrop" id="tpModal" aria-hidden="true">
+    <div class="modal-card">
+      <h3 id="tpModalTitle">Tambah Tahun Pelajaran</h3>
+      <form id="tpForm">
+        <div class="modal-field">
+          <label for="tpInput">Tahun Pelajaran (format YYYY/YYYY)</label>
+          <input
+            type="text"
+            id="tpInput"
+            class="input-ctl"
+            placeholder="Contoh: 2027/2028"
+            pattern="\d{4}/\d{4}"
+            required
+          />
+        </div>
+        <div class="modal-actions">
+          <button type="button" class="btn-outline" id="tpCancelBtn">Batal</button>
+          <button type="submit" class="btn-primary">Simpan</button>
+        </div>
+      </form>
+    </div>
+  </div>
+
+  <script>
+    const STORAGE_KEY = "cbt_tp_semester_v1";
+    const themeToggle = document.getElementById("themeToggle");
+    const themeIcon = document.getElementById("themeIcon");
+    const themeText = document.getElementById("themeText");
+    const themeColorMeta = document.getElementById("themeColorMeta");
+
+    function applyTheme(isDark) {
+      document.body.classList.toggle("dark", isDark);
+      themeIcon.textContent = isDark ? "☀️" : "🌙";
+      themeText.textContent = isDark ? "Mode Terang" : "Mode Gelap";
+      themeColorMeta.setAttribute("content", isDark ? "#0b1215" : "#0f766e");
+      localStorage.setItem("cbt_theme", isDark ? "dark" : "light");
+    }
+    applyTheme(localStorage.getItem("cbt_theme") === "dark");
+    themeToggle.addEventListener("click", () => applyTheme(!document.body.classList.contains("dark")));
+
+    const defaultState = {
+      years: [
+        { id: 1, label: "2020/2021", active: false },
+        { id: 2, label: "2021/2022", active: false },
+        { id: 3, label: "2022/2023", active: false },
+        { id: 4, label: "2023/2024", active: false },
+        { id: 5, label: "2024/2025", active: false },
+        { id: 6, label: "2025/2026", active: false },
+        { id: 7, label: "2026/2027", active: true }
+      ],
+      semesters: [
+        { id: 1, label: "Ganjil", active: true },
+        { id: 2, label: "Genap", active: false }
+      ]
+    };
+
+    function loadState() {
+      try {
+        const raw = localStorage.getItem(STORAGE_KEY);
+        if (!raw) return structuredClone(defaultState);
+        const parsed = JSON.parse(raw);
+        if (Array.isArray(parsed.years) && Array.isArray(parsed.semesters)) return parsed;
+      } catch (_) {}
+      return structuredClone(defaultState);
+    }
+
+    let state = loadState();
+    let editingId = null;
+
+    function saveState(message = "") {
+      localStorage.setItem(STORAGE_KEY, JSON.stringify(state));
+      render(message);
+    }
+
+    function render(message = "") {
+      const tpBody = document.getElementById("tpBody");
+      const smtBody = document.getElementById("smtBody");
+
+      tpBody.innerHTML = state.years
+        .map((y, i) => `
+          <tr>
+            <td>${i + 1}</td>
+            <td>${y.label}</td>
+            <td>
+              ${y.active
+                ? `<span class="tp-active-label">✓ AKTIF</span>`
+                : `<button type="button" class="tp-btn-activate" data-act-tp="${y.id}">AKTIFKAN</button>`}
+            </td>
+            <td>
+              <div class="action-group">
+                <button type="button" class="btn-edit" data-edit-tp="${y.id}">Edit</button>
+                <button type="button" class="btn-delete" data-del-tp="${y.id}">Hapus</button>
+              </div>
+            </td>
+          </tr>
+        `)
+        .join("");
+
+      smtBody.innerHTML = state.semesters
+        .map((s, i) => `
+          <tr>
+            <td>${i + 1}</td>
+            <td>${s.label}</td>
+            <td>
+              ${s.active
+                ? `<span class="tp-active-label">✓ AKTIF</span>`
+                : `<button type="button" class="tp-btn-activate" data-act-smt="${s.id}">AKTIFKAN</button>`}
+            </td>
+          </tr>
+        `)
+        .join("");
+
+      const activeYear = state.years.find((y) => y.active)?.label || "-";
+      const activeSmt = state.semesters.find((s) => s.active)?.label || "-";
+      document.getElementById("activeHeaderLabel").textContent =
+        `MA Al-Irfaniyyah • TP ${activeYear} Smt ${activeSmt}`;
+
+      document.getElementById("statusMsg").textContent = message;
+
+      tpBody.querySelectorAll("[data-act-tp]").forEach((btn) => {
+        btn.addEventListener("click", () => {
+          const id = Number(btn.dataset.actTp);
+          state.years = state.years.map((y) => ({ ...y, active: y.id === id }));
+          saveState("Tahun pelajaran aktif diperbarui.");
+        });
+      });
+
+      smtBody.querySelectorAll("[data-act-smt]").forEach((btn) => {
+        btn.addEventListener("click", () => {
+          const id = Number(btn.dataset.actSmt);
+          state.semesters = state.semesters.map((s) => ({ ...s, active: s.id === id }));
+          saveState("Semester aktif diperbarui.");
+        });
+      });
+
+      tpBody.querySelectorAll("[data-edit-tp]").forEach((btn) => {
+        btn.addEventListener("click", () => {
+          const target = state.years.find((y) => y.id === Number(btn.dataset.editTp));
+          if (!target) return;
+          editingId = target.id;
+          document.getElementById("tpModalTitle").textContent = "Edit Tahun Pelajaran";
+          document.getElementById("tpInput").value = target.label;
+          modal.classList.add("open");
+        });
+      });
+
+      tpBody.querySelectorAll("[data-del-tp]").forEach((btn) => {
+        btn.addEventListener("click", () => {
+          const id = Number(btn.dataset.delTp);
+          state.years = state.years.filter((y) => y.id !== id);
+          saveState("Tahun pelajaran dihapus.");
+        });
+      });
+    }
+
+    const modal = document.getElementById("tpModal");
+    const tpForm = document.getElementById("tpForm");
+    const tpInput = document.getElementById("tpInput");
+
+    document.getElementById("addTpBtn").addEventListener("click", () => {
+      editingId = null;
+      document.getElementById("tpModalTitle").textContent = "Tambah Tahun Pelajaran";
+      tpInput.value = "";
+      modal.classList.add("open");
+      tpInput.focus();
+    });
+
+    document.getElementById("tpCancelBtn").addEventListener("click", () => modal.classList.remove("open"));
+    modal.addEventListener("click", (e) => {
+      if (e.target === modal) modal.classList.remove("open");
+    });
+
+    tpForm.addEventListener("submit", (e) => {
+      e.preventDefault();
+      const val = tpInput.value.trim();
+      if (!/^\d{4}\/\d{4}$/.test(val)) return;
+
+      if (editingId !== null) {
+        state.years = state.years.map((y) => (y.id === editingId ? { ...y, label: val } : y));
+        saveState("Tahun pelajaran berhasil diubah.");
+      } else {
+        const nextId = state.years.reduce((max, y) => Math.max(max, y.id), 0) + 1;
+        state.years.push({ id: nextId, label: val, active: false });
+        saveState("Tahun pelajaran baru ditambahkan.");
+      }
+      modal.classList.remove("open");
+    });
+
+    document.getElementById("reloadBtn").addEventListener("click", () => {
+      state = loadState();
+      render("Data dimuat ulang.");
+    });
+
+    render();
+  </script>
+</body>
+</html>

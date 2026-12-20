@@ -723,6 +723,10 @@
           subBtn.className = "nav-btn";
           subBtn.textContent = child;
           subBtn.addEventListener("click", () => selectMenu(`${item.title} / ${child}`, subBtn));
+          if (child === "Tahun Pelajaran") {
+  window.location.href = "tahunpelajaran.html";
+  return;
+}
           subLi.appendChild(subBtn);
           sub.appendChild(subLi);
         });

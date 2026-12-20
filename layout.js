@@ -1,54 +1,65 @@
 (() => {
   const MENU_ROUTES = {
-    "Dashboard": "dashboard.html",
-    "Beranda": "dashboard.html",
-    "Profile": "profile.html",
-    "Pengumuman": "pengumuman.html",
-    "Jadwal Ujian": "jadwal.html",
-    "Hasil Ujian": "hasilujian.html",
-    "Setting Rapor": "settingrapor.html",
-    "Profile Sekolah": "profilesekolah.html",
+    "Dashboard": "/dashboard.html",
+    "Beranda": "/dashboard.html",
+    "Profile": "/profile.html",
+    "Pengumuman": "/pengumuman.html",
+    "Jadwal Ujian": "/jadwal.html",
+    "Hasil Ujian": "/hasilujian.html",
+    "Setting Rapor": "/settingrapor.html",
+    "Profile Sekolah": "/profilesekolah.html",
 
-    "Data Umum / Tahun Pelajaran": "tahunpelajaran.html",
-    "Data Umum / Mata Pelajaran": "matapelajaran.html",
-    "Data Umum / Jurusan": "jurusan.html",
-    "Data Umum / Siswa": "siswa.html",
-    "Data Umum / Kelas / Rombel": "kelas.html",
-    "Data Umum / Ekstrakurikuler": "ekstrakurikuler.html",
-    "Data Umum / Guru": "guru.html",
+    "Data Umum / Tahun Pelajaran": "/tahunpelajaran.html",
+    "Data Umum / Mata Pelajaran": "/matapelajaran.html",
+    "Data Umum / Jurusan": "/jurusan.html",
+    "Data Umum / Siswa": "/siswa.html",
+    "Data Umum / Kelas / Rombel": "/kelas.html",
+    "Data Umum / Ekstrakurikuler": "/ekstrakurikuler.html",
+    "Data Umum / Guru": "/guru.html",
 
-    "Data Ujian / Jenis Ujian": "jenisuji.html",
-    "Data Ujian / Sesi": "sesi.html",
-    "Data Ujian / Ruang": "ruang.html",
-    "Data Ujian / Atur Ruang/Sesi": "atur-ruang-sesi.html",
-    "Data Ujian / Nomor Peserta": "nomor-peserta.html",
-    "Data Ujian / Bank Soal": "banksoal.html",
-    "Data Ujian / Jadwal": "jadwal.html",
-    "Data Ujian / Alokasi Waktu": "alokasi-waktu.html",
-    "Data Ujian / Pengawas": "pengawas.html",
-    "Data Ujian / Token": "token.html",
+    "Data Ujian / Jenis Ujian": "/jenisuji.html",
+    "Data Ujian / Sesi": "/sesi.html",
+    "Data Ujian / Ruang": "/ruang.html",
+    "Data Ujian / Atur Ruang/Sesi": "/atur-ruang-sesi.html",
+    "Data Ujian / Nomor Peserta": "/nomor-peserta.html",
+    "Data Ujian / Bank Soal": "/banksoal.html",
+    "Data Ujian / Jadwal": "/jadwal.html",
+    "Data Ujian / Alokasi Waktu": "/alokasi-waktu.html",
+    "Data Ujian / Pengawas": "/pengawas.html",
+    "Data Ujian / Token": "/token.html",
 
-    "Pelaksanaan Ujian / Cetak": "cetak.html",
-    "Pelaksanaan Ujian / Status Siswa": "statussiswa.html",
-    "Pelaksanaan Ujian / Hasil Ujian": "hasilujian.html",
-    "Pelaksanaan Ujian / Analisis Soal": "analisis-soal.html",
-    "Pelaksanaan Ujian / Rekap Nilai": "rekap-nilai.html",
+    "Pelaksanaan Ujian / Cetak": "/cetak.html",
+    "Pelaksanaan Ujian / Status Siswa": "/statussiswa.html",
+    "Pelaksanaan Ujian / Hasil Ujian": "/hasilujian.html",
+    "Pelaksanaan Ujian / Analisis Soal": "/analisis-soal.html",
+    "Pelaksanaan Ujian / Rekap Nilai": "/rekap-nilai.html",
 
-    "Ulangan / Ujian / Bank Soal": "banksoal.html",
-    "Ulangan / Ujian / Jadwal": "jadwal.html",
-    "Ulangan / Ujian / Cetak": "cetak.html",
-    "Ulangan / Ujian / Status Siswa": "statussiswa.html",
-    "Ulangan / Ujian / Hasil Ujian": "hasilujian.html",
-    "Ulangan / Ujian / Analisis Soal": "analisis-soal.html",
-    "Ulangan / Ujian / Rekap Nilai": "rekap-nilai.html",
+    "Ulangan / Ujian / Bank Soal": "/banksoal.html",
+    "Ulangan / Ujian / Jadwal": "/jadwal.html",
+    "Ulangan / Ujian / Cetak": "/cetak.html",
+    "Ulangan / Ujian / Status Siswa": "/statussiswa.html",
+    "Ulangan / Ujian / Hasil Ujian": "/hasilujian.html",
+    "Ulangan / Ujian / Analisis Soal": "/analisis-soal.html",
+    "Ulangan / Ujian / Rekap Nilai": "/rekap-nilai.html",
 
-    "User Management / Administrator": "user-admin.html",
-    "User Management / Guru": "user-guru.html",
-    "User Management / Siswa": "user-siswa.html",
+    "User Management / Administrator": "/user-admin.html",
+    "User Management / Guru": "/user-guru.html",
+    "User Management / Siswa": "/user-siswa.html",
 
-    "Database / Backup": "db-backup.html",
-    "Database / Data Manager": "db-manager.html"
+    "Database / Backup": "/db-backup.html",
+    "Database / Data Manager": "/db-manager.html"
   };
+
+  function normalizeRootPath(pathname) {
+    let clean = (pathname || "/dashboard.html").replace(/\/+$/, "");
+    if (!clean) clean = "/dashboard.html";
+    if (!clean.startsWith("/")) clean = `/${clean}`;
+    return clean.toLowerCase();
+  }
+
+  const NORMALIZED_ROUTES = Object.fromEntries(
+    Object.entries(MENU_ROUTES).map(([title, route]) => [title, normalizeRootPath(route)])
+  );
 
   const OPERATOR_TREE = [
     { section: "HOME" },
@@ -150,11 +161,11 @@
   if (userEl) userEl.textContent = userId;
   if (subEl) subEl.textContent = cfg.sub;
 
-  // 3. Route helper
+  // 3. Route helper (root /namafile.html)
   function getMenuUrl(fullTitle) {
-    const file = MENU_ROUTES[fullTitle];
+    const file = NORMALIZED_ROUTES[fullTitle];
     if (!file) return null;
-    const url = new URL(file, window.location.href);
+    const url = new URL(file, window.location.origin);
     url.searchParams.set("role", role);
     return url.toString();
   }
@@ -173,22 +184,24 @@
     }
   }
 
-  // 4. Render sidebar tree
+  // 4. Deteksi halaman aktif di root
+  const normalizedPath = normalizeRootPath(window.location.pathname);
+  const effectivePath = normalizedPath === "/" ? "/dashboard.html" : normalizedPath;
+  const matchedEntry = Object.entries(NORMALIZED_ROUTES).find(([, route]) => route === effectivePath);
+  const currentFile = matchedEntry?.[1] || effectivePath;
+  const initialActiveTitle =
+    matchedEntry?.[0] ||
+    (effectivePath === "/dashboard.html"
+      ? (cfg.tree.find((i) => !i.section)?.title || "Dashboard")
+      : sessionStorage.getItem("cbt_active_menu") || "Dashboard");
+
+  // 5. Render sidebar tree
   const navList = document.getElementById("navList");
   const pageTitle = document.getElementById("pageTitle");
   const panelHeading = document.getElementById("panelHeading");
-  const sidebar = document.getElementById("sidebar");
   const menuBtn = document.getElementById("menuBtn");
   const logoutBtn = document.getElementById("logoutBtn");
   const mobileMQ = window.matchMedia("(max-width: 900px)");
-
-  const currentFile = window.location.pathname.split("/").pop() || "dashboard.html";
-  const matchedEntry = Object.entries(MENU_ROUTES).find(([, file]) => file === currentFile);
-  const initialActiveTitle =
-    matchedEntry?.[0] ||
-    sessionStorage.getItem("cbt_active_menu") ||
-    cfg.tree.find((i) => !i.section)?.title ||
-    "Dashboard";
 
   function syncLogoutIcon() {
     if (!logoutBtn) return;
@@ -244,7 +257,10 @@
 
       const li = document.createElement("li");
       if (item.children?.length) {
-        const shouldOpen = Boolean(item.open) || savedOpenGroup === item.title || initialActiveTitle.startsWith(`${item.title} / `);
+        const shouldOpen =
+          Boolean(item.open) ||
+          savedOpenGroup === item.title ||
+          initialActiveTitle.startsWith(`${item.title} / `);
         li.className = `nav-group-item ${shouldOpen ? "open" : ""}`;
 
         const btn = document.createElement("button");
@@ -292,11 +308,11 @@
     });
   }
 
-  if (pageTitle && currentFile !== "dashboard.html") {
+  if (pageTitle && effectivePath !== "/dashboard.html") {
     pageTitle.textContent = initialActiveTitle;
   }
 
-  // 5. Mini rail hover flyout
+  // 6. Mini rail hover flyout
   const flyout = document.createElement("div");
   flyout.className = "mini-flyout";
   flyout.setAttribute("role", "menu");
@@ -327,104 +343,4 @@
     if (!isMiniRailActive()) return;
     clearHideTimer();
 
-    const rect = anchorBtn.getBoundingClientRect();
-    const hasChildren = Array.isArray(item.children) && item.children.length > 0;
-
-    let html = `<div class="mini-flyout-title">${item.icon ? `${item.icon} ` : ""}${item.title}</div>`;
-    if (hasChildren) {
-      item.children.forEach((child) => {
-        const fullTitle = `${item.title} / ${child}`;
-        const isActive = initialActiveTitle === fullTitle;
-        html += `<button type="button" class="nav-btn ${isActive ? "active" : ""}" data-flyout-title="${fullTitle}">${child}</button>`;
-      });
-    } else {
-      const isActive = initialActiveTitle === item.title;
-      html += `<button type="button" class="nav-btn ${isActive ? "active" : ""}" data-flyout-title="${item.title}">Buka ${item.title}</button>`;
-    }
-
-    flyout.innerHTML = html;
-    flyout.classList.add("show");
-    activeAnchorBtn = anchorBtn;
-
-    const top = Math.min(Math.max(12, rect.top), window.innerHeight - flyout.offsetHeight - 12);
-    flyout.style.top = `${top}px`;
-
-    flyout.querySelectorAll("[data-flyout-title]").forEach((btn) => {
-      btn.addEventListener("click", () => {
-        const targetTitle = btn.getAttribute("data-flyout-title");
-        hideFlyout();
-        navigateToMenu(targetTitle, anchorBtn, onMenuSelect);
-      });
-    });
-  }
-
-  if (navList) {
-    const topItems = cfg.tree.filter((i) => !i.section);
-    const topLis = Array.from(navList.children).filter((li) => !li.classList.contains("nav-group"));
-    topItems.forEach((item, idx) => {
-      const li = topLis[idx];
-      const anchorBtn = li?.querySelector(":scope > .nav-btn");
-      if (!li || !anchorBtn) return;
-      li.addEventListener("mouseenter", () => openFlyout(item, anchorBtn));
-      li.addEventListener("mouseleave", () => {
-        hideTimer = setTimeout(hideFlyout, 140);
-      });
-    });
-  }
-
-  flyout.addEventListener("mouseenter", clearHideTimer);
-  flyout.addEventListener("mouseleave", () => {
-    hideTimer = setTimeout(hideFlyout, 120);
-  });
-
-  // 6. Toggle & lifecycle events
-  applySavedSidebarState();
-  mobileMQ.addEventListener("change", () => {
-    hideFlyout();
-    applySavedSidebarState();
-  });
-
-  menuBtn?.addEventListener("click", () => {
-    hideFlyout();
-    if (mobileMQ.matches) {
-      document.body.classList.toggle("sidebar-open");
-    } else {
-      const collapsed = document.body.classList.toggle("sidebar-collapsed");
-      localStorage.setItem(SIDEBAR_STORAGE_KEY, String(collapsed));
-    }
-    syncMenuAria();
-  });
-
-  window.addEventListener("resize", hideFlyout);
-  window.addEventListener("scroll", hideFlyout, true);
-  document.addEventListener("keydown", (e) => {
-    if (e.key === "Escape") {
-      hideFlyout();
-      if (mobileMQ.matches && document.body.classList.contains("sidebar-open")) {
-        document.body.classList.remove("sidebar-open");
-        syncMenuAria();
-      }
-    }
-  });
-  document.addEventListener("click", (e) => {
-    if (!flyout.contains(e.target) && e.target !== activeAnchorBtn && !activeAnchorBtn?.contains(e.target)) {
-      hideFlyout();
-    }
-  });
-
-  logoutBtn?.addEventListener("click", () => {
-    sessionStorage.removeItem("cbt_role");
-    sessionStorage.removeItem("cbt_user");
-    window.location.href = "index.html";
-  });
-
-  // Expose kecil untuk halaman spesifik (mis. dashboard.html)
-  window.CBT_LAYOUT = {
-    role,
-    userId,
-    config: cfg,
-    routes: MENU_ROUTES,
-    getMenuUrl,
-    navigateToMenu
-  };
-})();
+    const rect =

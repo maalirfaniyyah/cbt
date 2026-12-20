@@ -794,6 +794,7 @@
     window.CBT_ON_MENU_SELECT = (title, el) => {
       const role = window.CBT_LAYOUT?.role || "operator";
       const label = window.CBT_LAYOUT?.config?.label || "Operator";
+      const routePath = window.CBT_LAYOUT?.routes?.[title] || "/dashboard.html";
       const data = DASHBOARD_DATA[role] || DASHBOARD_DATA.operator;
 
       document.querySelectorAll(".nav-btn").forEach((b) => b.classList.remove("active"));
@@ -806,10 +807,9 @@
         renderDashboardTable(data.columns, data.rows);
       } else {
         renderDashboardTable(
-          ["Modul", "Peran", "Keterangan", "Status"],
+          ["Modul", "Route Root", "Status", "Tindakan"],
           [
-            [title, label, "File belum ada di deployment Vercel", "404 Pending"],
-            ["TP 2026/2027 Smt I", "MA Al-Irfaniyyah", "Upload file ke root repo untuk mengaktifkan", "Siap"]
+            [title, routePath, "File belum ada di deployment Vercel", "Upload ke root repo"]
           ]
         );
       }
@@ -820,7 +820,8 @@
     };
   </script>
 
-  <script src="/layout.js?v=3"></script>
+  <!-- Memakai layout.js di root dengan MENU_ROUTES mengarah ke /namafile.html -->
+  <script src="/layout.js?v=4"></script>
 
   <script>
     (() => {

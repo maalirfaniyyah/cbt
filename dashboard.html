@@ -30,7 +30,7 @@
       --danger: #dc2626;
       --danger-soft: rgba(220, 38, 38, 0.12);
       --shadow: 0 8px 24px rgba(15, 23, 42, 0.05);
-      --sidebar-w: 264px;
+      --sidebar-w: 284px;
     }
 
     body.dark {
@@ -83,7 +83,7 @@
     }
 
     .sidebar-head {
-      padding: 18px 16px;
+      padding: 16px;
       border-bottom: 1px solid var(--border);
       display: flex;
       align-items: center;
@@ -112,14 +112,14 @@
     }
 
     .role-pill-wrap {
-      padding: 12px 16px 6px;
+      padding: 10px 16px 4px;
     }
 
     .role-pill {
       display: inline-flex;
       align-items: center;
       gap: 6px;
-      font-size: 0.74rem;
+      font-size: 0.72rem;
       font-weight: 700;
       background: var(--primary-soft);
       color: var(--primary-text);
@@ -130,12 +130,21 @@
 
     .nav-list {
       list-style: none;
-      padding: 8px 10px;
+      padding: 6px 10px 14px;
       display: flex;
       flex-direction: column;
-      gap: 4px;
+      gap: 3px;
       flex: 1;
       overflow-y: auto;
+    }
+
+    .nav-group {
+      font-size: 0.68rem;
+      font-weight: 800;
+      text-transform: uppercase;
+      letter-spacing: 0.6px;
+      color: var(--text-muted);
+      padding: 12px 12px 4px;
     }
 
     .nav-btn {
@@ -144,17 +153,25 @@
       background: transparent;
       color: var(--text-muted);
       font-family: inherit;
-      font-size: 0.88rem;
+      font-size: 0.86rem;
       font-weight: 600;
-      min-height: 44px;
+      min-height: 42px;
       padding: 0 12px;
-      border-radius: 11px;
+      border-radius: 10px;
       cursor: pointer;
       display: flex;
       align-items: center;
-      gap: 10px;
+      justify-content: space-between;
+      gap: 8px;
       text-align: left;
       transition: background 0.15s ease, color 0.15s ease;
+    }
+
+    .nav-btn-left {
+      display: flex;
+      align-items: center;
+      gap: 10px;
+      min-width: 0;
     }
 
     .nav-btn:hover {
@@ -166,6 +183,35 @@
       background: var(--primary-soft);
       color: var(--primary-text);
       font-weight: 700;
+    }
+
+    .chev {
+      font-size: 0.72rem;
+      transition: transform 0.2s ease;
+    }
+
+    .nav-group-item.open > .nav-btn .chev {
+      transform: rotate(90deg);
+    }
+
+    .submenu {
+      list-style: none;
+      display: none;
+      flex-direction: column;
+      gap: 2px;
+      margin: 2px 0 4px 18px;
+      padding-left: 10px;
+      border-left: 1.5px solid var(--border);
+    }
+
+    .nav-group-item.open > .submenu {
+      display: flex;
+    }
+
+    .submenu .nav-btn {
+      min-height: 38px;
+      font-size: 0.83rem;
+      padding: 0 10px;
     }
 
     .sidebar-foot {
@@ -192,14 +238,14 @@
     }
 
     .user-box small {
-      font-size: 0.73rem;
+      font-size: 0.72rem;
       color: var(--text-muted);
     }
 
     .logout-btn {
       width: 100%;
       min-height: 44px;
-      border: 1px solid transparent;
+      border: none;
       background: var(--danger-soft);
       color: var(--danger);
       font-family: inherit;
@@ -271,12 +317,6 @@
       text-overflow: ellipsis;
     }
 
-    .topbar-actions {
-      display: flex;
-      align-items: center;
-      gap: 8px;
-    }
-
     .theme-btn {
       min-height: 40px;
       padding: 0 12px;
@@ -304,8 +344,8 @@
 
     .stats-grid {
       display: grid;
-      grid-template-columns: repeat(auto-fit, minmax(190px, 1fr));
-      gap: 14px;
+      grid-template-columns: repeat(auto-fit, minmax(170px, 1fr));
+      gap: 12px;
     }
 
     .card {
@@ -323,7 +363,7 @@
     }
 
     .stat-value {
-      font-size: 1.55rem;
+      font-size: 1.45rem;
       font-weight: 800;
       margin-top: 6px;
       color: var(--primary-text);
@@ -354,10 +394,6 @@
       font-weight: 700;
       border-radius: 10px;
       cursor: pointer;
-    }
-
-    .btn-primary:hover {
-      background: var(--primary-hover);
     }
 
     .table-wrap {
@@ -394,7 +430,6 @@
       color: var(--primary-text);
     }
 
-    /* Android / Mobile Drawer */
     @media (max-width: 900px) {
       .menu-btn {
         display: grid;
@@ -436,7 +471,7 @@
     </div>
 
     <div class="role-pill-wrap">
-      <span class="role-pill" id="sidebarRoleBadge">Siswa</span>
+      <span class="role-pill" id="sidebarRoleBadge">Operator</span>
     </div>
 
     <nav aria-label="Navigasi Dashboard">
@@ -445,10 +480,10 @@
 
     <div class="sidebar-foot">
       <div class="user-box">
-        <strong id="userDisplay">Peserta Ujian</strong>
+        <strong id="userDisplay">Operator Utama</strong>
         <small id="roleSubtext">Akses CBT Aktif</small>
       </div>
-      <button type="button" class="logout-btn" id="logoutBtn">Keluar</button>
+      <button type="button" class="logout-btn" id="logoutBtn">LOGOUT</button>
     </div>
   </aside>
 
@@ -456,7 +491,7 @@
     <header class="topbar">
       <div class="topbar-left">
         <button type="button" class="menu-btn" id="menuBtn" aria-label="Buka menu">☰</button>
-        <h1 class="page-title" id="pageTitle">Ringkasan</h1>
+        <h1 class="page-title" id="pageTitle">Dashboard</h1>
       </div>
       <div class="topbar-actions">
         <button type="button" class="theme-btn" id="themeToggle" aria-label="Ganti tema">
@@ -471,8 +506,8 @@
 
       <section class="card">
         <div class="section-head">
-          <h2 id="panelHeading">Daftar Aktivitas</h2>
-          <button type="button" class="btn-primary" id="panelActionBtn">Segarkan</button>
+          <h2 id="panelHeading">Ringkasan Aktivitas</h2>
+          <button type="button" class="btn-primary" id="panelActionBtn">Refresh Token</button>
         </div>
         <div class="table-wrap">
           <table>
@@ -485,7 +520,6 @@
   </div>
 
   <script>
-    // Tema sinkron dengan index.html
     const themeToggle = document.getElementById("themeToggle");
     const themeIcon = document.getElementById("themeIcon");
     const themeText = document.getElementById("themeText");
@@ -499,134 +533,235 @@
       localStorage.setItem("cbt_theme", isDark ? "dark" : "light");
     }
     applyTheme(localStorage.getItem("cbt_theme") === "dark");
-    themeToggle.addEventListener("click", () => {
-      applyTheme(!document.body.classList.contains("dark"));
-    });
+    themeToggle.addEventListener("click", () => applyTheme(!document.body.classList.contains("dark")));
 
-    // Baca peran dari query string atau sessionStorage
     const params = new URLSearchParams(window.location.search);
-    const rawRole = (params.get("role") || sessionStorage.getItem("cbt_role") || "siswa").toLowerCase();
-    const role = ["siswa", "guru", "operator"].includes(rawRole) ? rawRole : "siswa";
-    const userId = sessionStorage.getItem("cbt_user") || (role === "siswa" ? "NISN-00821349" : `Akun ${role}`);
+    const rawRole = (params.get("role") || sessionStorage.getItem("cbt_role") || "operator").toLowerCase();
+    const role = ["siswa", "guru", "operator"].includes(rawRole) ? rawRole : "operator";
+    const userId = sessionStorage.getItem("cbt_user") || (role === "operator" ? "Operator Utama" : `Akun ${role}`);
 
-    // Konfigurasi menu & data per peran
-    const roleMenus = {
-      siswa: {
-        label: "Siswa",
-        sub: "Panel Peserta Ujian",
-        menus: [
-          { id: "ringkasan", icon: "🏠", title: "Ringkasan" },
-          { id: "jadwal", icon: "📝", title: "Jadwal Ujian" },
-          { id: "hasil", icon: "📊", title: "Riwayat Nilai" },
-          { id: "profil", icon: "👤", title: "Kartu Peserta" }
-        ],
+    const OPERATOR_TREE = [
+      { section: "HOME" },
+      { icon: "🖥️", title: "Dashboard" },
+      {
+        icon: "🗄️",
+        title: "Data Umum",
+        children: [
+          "Tahun Pelajaran",
+          "Mata Pelajaran",
+          "Jurusan",
+          "Siswa",
+          "Kelas / Rombel",
+          "Ekstrakurikuler",
+          "Guru"
+        ]
+      },
+      {
+        icon: "🎓",
+        title: "Data Ujian",
+        children: [
+          "Jenis Ujian",
+          "Sesi",
+          "Ruang",
+          "Atur Ruang/Sesi",
+          "Nomor Peserta",
+          "Bank Soal",
+          "Jadwal",
+          "Alokasi Waktu",
+          "Pengawas",
+          "Token"
+        ]
+      },
+      { icon: "📢", title: "Pengumuman" },
+      { section: "PELAKSANAAN" },
+      {
+        icon: "📝",
+        title: "Pelaksanaan Ujian",
+        children: [
+          "Cetak",
+          "Status Siswa",
+          "Hasil Ujian",
+          "Analisis Soal",
+          "Rekap Nilai"
+        ]
+      },
+      { section: "RAPOR" },
+      { icon: "📄", title: "Setting Rapor" },
+      { section: "PENGATURAN" },
+      { icon: "🏫", title: "Profile Sekolah" },
+      {
+        icon: "👥",
+        title: "User Management",
+        children: ["Administrator", "Guru", "Siswa"]
+      },
+      {
+        icon: "💾",
+        title: "Database",
+        children: ["Backup", "Data Manager"]
+      }
+    ];
+
+    const GURU_TREE = [
+      { section: "HOME" },
+      { icon: "🖥️", title: "Beranda" },
+      { icon: "👤", title: "Profile" },
+      { icon: "📢", title: "Pengumuman" },
+      {
+        icon: "🎓",
+        title: "Ulangan / Ujian",
+        open: true,
+        children: [
+          "Bank Soal",
+          "Jadwal",
+          "Cetak",
+          "Status Siswa",
+          "Hasil Ujian",
+          "Analisis Soal",
+          "Rekap Nilai"
+        ]
+      }
+    ];
+
+    const SISWA_TREE = [
+      { section: "HOME" },
+      { icon: "🖥️", title: "Beranda" },
+      { icon: "📝", title: "Jadwal Ujian" },
+      { icon: "📊", title: "Hasil Ujian" },
+      { icon: "👤", title: "Profile" }
+    ];
+
+    const roleConfig = {
+      operator: {
+        label: "Operator",
+        sub: "Akses Penuh Semua Menu",
+        tree: OPERATOR_TREE,
         stats: [
-          { label: "Ujian Tersedia", value: "2" },
-          { label: "Selesai Dikerjakan", value: "4" },
-          { label: "Rata-rata Nilai", value: "86.5" }
+          { label: "Ruang Ujian", value: "3" },
+          { label: "Sesi", value: "1" },
+          { label: "Bank Soal", value: "345" },
+          { label: "Jadwal", value: "309" },
+          { label: "Token", value: "UXFYCV" }
         ],
-        action: "Mulai Ujian",
-        columns: ["Mata Pelajaran", "Jadwal", "Durasi", "Status"],
+        action: "Refresh Token",
+        columns: ["Ruang / Sesi", "Pengawas", "Hadir", "Status"],
         rows: [
-          ["Bahasa Inggris", "Hari ini, 08:00 WIB", "90 Menit", "Siap"],
-          ["Biologi (IPA)", "Besok, 09:30 WIB", "60 Menit", "Terjadwal"],
-          ["Pendidikan Pancasila", "18 Des 2026", "60 Menit", "Selesai"]
+          ["Lab Komputer 1", "Yosef Rahmedi, S.Pd.,Gr.", "32 / 32", "Berlangsung"],
+          ["Ruang Kelas X-A", "Nani Yuningsih, S.Pd.,Gr.", "28 / 30", "Menunggu"]
         ]
       },
       guru: {
         label: "Guru",
         sub: "Panel Pengajar & Soal",
-        menus: [
-          { id: "ringkasan", icon: "🏠", title: "Ringkasan" },
-          { id: "bank-soal", icon: "📚", title: "Bank Soal" },
-          { id: "sesi-ujian", icon: "⏱️", title: "Sesi & Token" },
-          { id: "rekap", icon: "📈", title: "Rekap Nilai" },
-          { id: "analisis", icon: "🔍", title: "Analisis Butir" }
-        ],
+        tree: GURU_TREE,
         stats: [
-          { label: "Paket Soal Aktif", value: "6" },
-          { label: "Peserta Login", value: "38" },
-          { label: "Belum Dikoreksi", value: "5" }
+          { label: "Ruang Ujian", value: "3" },
+          { label: "Sesi", value: "1" },
+          { label: "Bank Soal", value: "345" },
+          { label: "Token", value: "UXFYCV" }
         ],
-        action: "+ Buat Paket Soal",
-        columns: ["Paket Soal", "Kelas", "Jumlah Soal", "Status"],
+        action: "+ Buat Bank Soal",
+        columns: ["Paket Soal", "Kelas", "Butir", "Status"],
         rows: [
-          ["PAS Bahasa Inggris X", "X IPA / IPS", "40 Butir", "Aktif"],
-          ["Ulangan Ekosistem VII", "VII A - B", "25 Butir", "Draft"],
-          ["Evaluasi Pancasila X", "X MA", "30 Butir", "Selesai"]
+          ["PAS Bahasa Inggris X", "X MA", "40", "Aktif"],
+          ["Ekosistem IPA", "VII A-B", "25", "Draft"]
         ]
       },
-      operator: {
-        label: "Operator",
-        sub: "Panel Manajemen Sistem",
-        menus: [
-          { id: "ringkasan", icon: "🏠", title: "Ringkasan" },
-          { id: "pengguna", icon: "👥", title: "Manajemen User" },
-          { id: "mapel", icon: "🗂️", title: "Mapel & Kelas" },
-          { id: "monitoring", icon: "🖥️", title: "Monitoring Ujian" },
-          { id: "sinkron", icon: "🔄", title: "Sync Supabase" }
-        ],
+      siswa: {
+        label: "Siswa",
+        sub: "Panel Peserta Ujian",
+        tree: SISWA_TREE,
         stats: [
-          { label: "Total Siswa", value: "214" },
-          { label: "Guru Terdaftar", value: "19" },
-          { label: "Ujian Berjalan", value: "1" }
+          { label: "Jadwal Hari Ini", value: "1" },
+          { label: "Selesai", value: "4" },
+          { label: "Rata-rata", value: "86.5" }
         ],
-        action: "Sync Data",
-        columns: ["Ruang / Sesi", "Pengawas", "Hadir", "Status"],
+        action: "Mulai Ujian",
+        columns: ["Mata Pelajaran", "Jadwal", "Durasi", "Status"],
         rows: [
-          ["Lab Komputer 1", "Yosef Rahmedi, S.Pd.,Gr.", "32 / 32", "Berlangsung"],
-          ["Ruang Kelas X-A", "Nani Yuningsih, S.Pd.,Gr.", "28 / 30", "Menunggu"],
-          ["Server CBT Lokal", "Operator Madrasah", "Online", "Normal"]
+          ["Bahasa Inggris", "08:00 WIB", "90 Menit", "Siap"],
+          ["Biologi", "Besok", "60 Menit", "Terjadwal"]
         ]
       }
     };
 
-    const config = roleMenus[role];
-    document.getElementById("sidebarRoleBadge").textContent = config.label;
+    const cfg = roleConfig[role];
+    document.getElementById("sidebarRoleBadge").textContent = cfg.label;
     document.getElementById("userDisplay").textContent = userId;
-    document.getElementById("roleSubtext").textContent = config.sub;
-    document.getElementById("panelActionBtn").textContent = config.action;
+    document.getElementById("roleSubtext").textContent = cfg.sub;
+    document.getElementById("panelActionBtn").textContent = cfg.action;
 
-    // Render Stats
-    const statsGrid = document.getElementById("statsGrid");
-    statsGrid.innerHTML = config.stats
+    document.getElementById("statsGrid").innerHTML = cfg.stats
       .map((s) => `<div class="card"><div class="stat-label">${s.label}</div><div class="stat-value">${s.value}</div></div>`)
       .join("");
 
-    // Render Table
     document.getElementById("tableHead").innerHTML =
-      `<tr>${config.columns.map((c) => `<th>${c}</th>`).join("")}</tr>`;
-    document.getElementById("tableBody").innerHTML = config.rows
-      .map((row, idx) => {
-        const cells = row.map((cell, i) =>
-          i === row.length - 1 ? `<td><span class="badge">${cell}</span></td>` : `<td>${cell}</td>`
-        );
-        return `<tr>${cells.join("")}</tr>`;
-      })
+      `<tr>${cfg.columns.map((c) => `<th>${c}</th>`).join("")}</tr>`;
+    document.getElementById("tableBody").innerHTML = cfg.rows
+      .map((r) => `<tr>${r.map((c, i) => i === r.length - 1 ? `<td><span class="badge">${c}</span></td>` : `<td>${c}</td>`).join("")}</tr>`)
       .join("");
 
-    // Render Sidebar Menus
     const navList = document.getElementById("navList");
     const pageTitle = document.getElementById("pageTitle");
     const panelHeading = document.getElementById("panelHeading");
 
-    navList.innerHTML = config.menus
-      .map((m, i) => `
-        <li>
-          <button type="button" class="nav-btn ${i === 0 ? "active" : ""}" data-menu="${m.title}">
-            <span>${m.icon}</span>
-            <span>${m.title}</span>
-          </button>
-        </li>
-      `)
-      .join("");
+    let firstSet = false;
+    cfg.tree.forEach((item) => {
+      if (item.section) {
+        const li = document.createElement("li");
+        li.className = "nav-group";
+        li.textContent = item.section;
+        navList.appendChild(li);
+        return;
+      }
+
+      const li = document.createElement("li");
+      if (item.children?.length) {
+        li.className = `nav-group-item ${item.open ? "open" : ""}`;
+        const btn = document.createElement("button");
+        btn.type = "button";
+        btn.className = "nav-btn";
+        btn.innerHTML = `<span class="nav-btn-left"><span>${item.icon}</span><span>${item.title}</span></span><span class="chev">▸</span>`;
+        btn.addEventListener("click", () => li.classList.toggle("open"));
+
+        const sub = document.createElement("ul");
+        sub.className = "submenu";
+        item.children.forEach((child) => {
+          const subLi = document.createElement("li");
+          const subBtn = document.createElement("button");
+          subBtn.type = "button";
+          subBtn.className = "nav-btn";
+          subBtn.textContent = child;
+          subBtn.addEventListener("click", () => selectMenu(`${item.title} / ${child}`, subBtn));
+          subLi.appendChild(subBtn);
+          sub.appendChild(subLi);
+        });
+
+        li.append(btn, sub);
+      } else {
+        const btn = document.createElement("button");
+        btn.type = "button";
+        btn.className = `nav-btn ${!firstSet ? "active" : ""}`;
+        firstSet = true;
+        btn.innerHTML = `<span class="nav-btn-left"><span>${item.icon}</span><span>${item.title}</span></span>`;
+        btn.addEventListener("click", () => selectMenu(item.title, btn));
+        li.appendChild(btn);
+      }
+      navList.appendChild(li);
+    });
 
     const sidebar = document.getElementById("sidebar");
     const backdrop = document.getElementById("backdrop");
-
     function closeDrawer() {
       sidebar.classList.remove("open");
       backdrop.classList.remove("show");
+    }
+
+    function selectMenu(title, el) {
+      document.querySelectorAll(".nav-btn").forEach((b) => b.classList.remove("active"));
+      el.classList.add("active");
+      pageTitle.textContent = title;
+      panelHeading.textContent = `${title} — ${cfg.label}`;
+      closeDrawer();
     }
 
     document.getElementById("menuBtn").addEventListener("click", () => {
@@ -634,17 +769,6 @@
       backdrop.classList.toggle("show");
     });
     backdrop.addEventListener("click", closeDrawer);
-
-    navList.querySelectorAll(".nav-btn").forEach((btn) => {
-      btn.addEventListener("click", () => {
-        navList.querySelectorAll(".nav-btn").forEach((b) => b.classList.remove("active"));
-        btn.classList.add("active");
-        const title = btn.dataset.menu;
-        pageTitle.textContent = title;
-        panelHeading.textContent = `${title} — ${config.label}`;
-        closeDrawer();
-      });
-    });
 
     document.getElementById("logoutBtn").addEventListener("click", () => {
       sessionStorage.removeItem("cbt_role");

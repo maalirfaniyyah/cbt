@@ -214,6 +214,7 @@
     }
 
     .nav-icon {
+      position: relative;
       width: 20px;
       text-align: center;
       flex-shrink: 0;
@@ -321,17 +322,24 @@
       transition: transform 0.25s ease, width 0.25s ease;
     }
 
-    /* Desktop (> 900px): push layout + mini rail saat collapsed */
+    /* Desktop (> 900px): push layout + mini rail 72px + flyout */
     @media (min-width: 901px) {
       .sidebar {
         position: sticky;
         top: 0;
         height: 100dvh;
-        z-index: 20;
+        z-index: 30;
       }
 
       body.sidebar-collapsed .sidebar {
+        display: flex;
         width: var(--sidebar-mini-w);
+        min-width: var(--sidebar-mini-w);
+        overflow: visible;
+      }
+
+      body.sidebar-collapsed .nav-wrap {
+        overflow-y: visible;
       }
 
       body.sidebar-collapsed .sidebar-head {
@@ -354,6 +362,10 @@
         align-items: center;
       }
 
+      body.sidebar-collapsed .nav-list > li {
+        position: relative;
+      }
+
       body.sidebar-collapsed .nav-btn {
         justify-content: center;
         padding: 0;
@@ -363,6 +375,17 @@
 
       body.sidebar-collapsed .nav-btn-left {
         gap: 0;
+      }
+
+      body.sidebar-collapsed .nav-group-item > .nav-btn .nav-icon::after {
+        content: "";
+        position: absolute;
+        top: -2px;
+        right: -4px;
+        width: 6px;
+        height: 6px;
+        border-radius: 999px;
+        background: var(--primary);
       }
 
       body.sidebar-collapsed .sidebar-foot {
@@ -376,10 +399,61 @@
         padding: 0;
         font-size: 1rem;
       }
+
+      .mini-flyout {
+        position: fixed;
+        left: calc(var(--sidebar-mini-w) + 8px);
+        min-width: 220px;
+        max-width: 270px;
+        max-height: calc(100dvh - 24px);
+        overflow-y: auto;
+        background: var(--surface);
+        border: 1px solid var(--border);
+        border-radius: 14px;
+        box-shadow: 0 14px 32px rgba(15, 23, 42, 0.16);
+        padding: 8px;
+        z-index: 90;
+        display: none;
+        flex-direction: column;
+        gap: 2px;
+      }
+
+      body.dark .mini-flyout {
+        box-shadow: 0 16px 36px rgba(0, 0, 0, 0.5);
+      }
+
+      .mini-flyout.show {
+        display: flex;
+      }
+
+      .mini-flyout-title {
+        font-size: 0.72rem;
+        font-weight: 800;
+        text-transform: uppercase;
+        letter-spacing: 0.5px;
+        color: var(--primary-text);
+        padding: 6px 10px 8px;
+        border-bottom: 1px solid var(--border);
+        margin-bottom: 4px;
+        white-space: nowrap;
+      }
+
+      .mini-flyout .nav-btn {
+        width: 100%;
+        height: 38px;
+        min-height: 38px;
+        padding: 0 10px;
+        justify-content: flex-start;
+        font-size: 0.83rem;
+      }
     }
 
     /* Mobile (<= 900px): halaman utama ikut bergeser ke kanan saat sidebar dibuka */
     @media (max-width: 900px) {
+      .mini-flyout {
+        display: none !important;
+      }
+
       .sidebar {
         position: fixed;
         top: 0;
@@ -923,33 +997,33 @@
       }
     }
 
-    applySavedSidebarState();
-    mobileMQ.addEventListener("change", applySavedSidebarState);
+    // Flyout submenu saat hover pada mini icon rail 72px
+    (() => {
+      const flyout = document.createElement("div");
+      flyout.className = "mini-flyout";
+      flyout.setAttribute("role", "menu");
+      document.body.appendChild(flyout);
 
-    menuBtn.addEventListener("click", () => {
-      if (mobileMQ.matches) {
-        document.body.classList.toggle("sidebar-open");
-      } else {
-        const collapsed = document.body.classList.toggle("sidebar-collapsed");
-        localStorage.setItem(SIDEBAR_STORAGE_KEY, String(collapsed));
+      let hideTimer = null;
+      let activeAnchorBtn = null;
+
+      function isMiniRailActive() {
+        return !mobileMQ.matches && document.body.classList.contains("sidebar-collapsed");
       }
-      syncMenuAria();
-    });
 
-    document.getElementById("panelActionBtn").addEventListener("click", () => {
-      const tokenStat = cfg.stats.find((s) => s.label === "Token");
-      if (tokenStat) {
-        const chars = "ABCDEFGHJKLMNPQRSTUVWXYZ23456789";
-        tokenStat.value = Array.from({ length: 6 }, () => chars[Math.floor(Math.random() * chars.length)]).join("");
-        renderStats(cfg.stats);
+      function clearHideTimer() {
+        if (hideTimer) {
+          clearTimeout(hideTimer);
+          hideTimer = null;
+        }
       }
-    });
 
-    logoutBtn.addEventListener("click", () => {
-      sessionStorage.removeItem("cbt_role");
-      sessionStorage.removeItem("cbt_user");
-      window.location.href = "index.html";
-    });
-  </script>
-</body>
-</html>
+      function hideFlyout() {
+        clearHideTimer();
+        flyout.classList.remove("show");
+        flyout.innerHTML = "";
+        activeAnchorBtn = null;
+      }
+
+      function openFlyout(item, anchorBtn) {
+        if (!isMiniRail

@@ -297,6 +297,18 @@
       flex-direction: column;
       padding-top: env(safe-area-inset-top);
       padding-bottom: env(safe-area-inset-bottom);
+      transition: margin-left 0.22s ease;
+    }
+
+    /* Desktop: hide/show sidebar tanpa menutupi halaman utama */
+    body.sidebar-collapsed .sidebar {
+      transform: translateX(-100%);
+      border-right-color: transparent;
+      pointer-events: none;
+    }
+
+    body.sidebar-collapsed .main-wrap {
+      margin-left: 0;
     }
 
     .topbar {
@@ -320,7 +332,8 @@
     }
 
     .menu-btn {
-      display: none;
+      display: grid;
+      place-items: center;
       width: 42px;
       height: 42px;
       border: 1px solid var(--border);
@@ -360,6 +373,7 @@
       padding: 20px 18px 32px;
       max-width: 1120px;
       width: 100%;
+      margin: 0 auto;
       display: flex;
       flex-direction: column;
       gap: 16px;
@@ -454,21 +468,21 @@
     }
 
     @media (max-width: 900px) {
-      .menu-btn {
-        display: grid;
-        place-items: center;
-      }
-
-      .main-wrap {
+      .main-wrap,
+      body.sidebar-collapsed .main-wrap {
         margin-left: 0;
       }
 
-      .sidebar {
+      .sidebar,
+      body.sidebar-collapsed .sidebar {
         transform: translateX(-100%);
+        pointer-events: auto;
       }
 
-      .sidebar.open {
+      .sidebar.open,
+      body.sidebar-collapsed .sidebar.open {
         transform: translateX(0);
+        border-right-color: var(--border);
       }
 
       .theme-text {
@@ -513,7 +527,7 @@
   <div class="main-wrap">
     <header class="topbar">
       <div class="topbar-left">
-        <button type="button" class="menu-btn" id="menuBtn" aria-label="Buka menu">☰</button>
+        <button type="button" class="menu-btn" id="menuBtn" aria-label="Tampilkan atau sembunyikan menu" aria-expanded="true">☰</button>
         <h1 class="page-title" id="pageTitle">Dashboard</h1>
       </div>
       <div class="topbar-actions">
@@ -742,9 +756,31 @@
 
     const sidebar = document.getElementById("sidebar");
     const backdrop = document.getElementById("backdrop");
+    const menuBtn = document.getElementById("menuBtn");
+    const SIDEBAR_STORAGE_KEY = "cbt_sidebar_collapsed";
+    const mobileMQ = window.matchMedia("(max-width: 900px)");
+
+    function syncMenuAria() {
+      const isOpen = mobileMQ.matches
+        ? sidebar.classList.contains("open")
+        : !document.body.classList.contains("sidebar-collapsed");
+      menuBtn.setAttribute("aria-expanded", String(isOpen));
+    }
+
+    function applySavedSidebarState() {
+      const collapsed = localStorage.getItem(SIDEBAR_STORAGE_KEY) === "true";
+      document.body.classList.toggle("sidebar-collapsed", collapsed);
+      if (!mobileMQ.matches) {
+        sidebar.classList.remove("open");
+        backdrop.classList.remove("show");
+      }
+      syncMenuAria();
+    }
+
     function closeDrawer() {
       sidebar.classList.remove("open");
       backdrop.classList.remove("show");
+      syncMenuAria();
     }
 
     function selectMenu(title, el) {
@@ -752,13 +788,25 @@
       el.classList.add("active");
       pageTitle.textContent = title;
       panelHeading.textContent = `${title} — ${cfg.label}`;
-      closeDrawer();
+      if (mobileMQ.matches) closeDrawer();
     }
 
-    document.getElementById("menuBtn").addEventListener("click", () => {
-      sidebar.classList.toggle("open");
-      backdrop.classList.toggle("show");
+    applySavedSidebarState();
+    mobileMQ.addEventListener("change", applySavedSidebarState);
+
+    menuBtn.addEventListener("click", () => {
+      if (mobileMQ.matches) {
+        const willOpen = !sidebar.classList.contains("open");
+        sidebar.classList.toggle("open", willOpen);
+        backdrop.classList.toggle("show", willOpen);
+      } else {
+        const collapsed = !document.body.classList.contains("sidebar-collapsed");
+        document.body.classList.toggle("sidebar-collapsed", collapsed);
+        localStorage.setItem(SIDEBAR_STORAGE_KEY, String(collapsed));
+      }
+      syncMenuAria();
     });
+
     backdrop.addEventListener("click", closeDrawer);
 
     document.getElementById("logoutBtn").addEventListener("click", () => {

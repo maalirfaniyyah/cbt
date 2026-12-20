@@ -549,7 +549,6 @@
       gap: 16px;
     }
 
-    /* 5 kartu statistik tetap 1 baris di desktop */
     .stats-grid {
       display: grid;
       grid-template-columns: repeat(5, minmax(0, 1fr));
@@ -728,7 +727,6 @@
     </main>
   </div>
 
-  <!-- Hook khusus dashboard sebelum layout.js dieksekusi -->
   <script>
     const DASHBOARD_DATA = {
       operator: {
@@ -793,7 +791,6 @@
         .join("");
     }
 
-    // Fallback bila route belum punya file terpisah
     window.CBT_ON_MENU_SELECT = (title, el) => {
       const role = window.CBT_LAYOUT?.role || "operator";
       const label = window.CBT_LAYOUT?.config?.label || "Operator";
@@ -811,8 +808,8 @@
         renderDashboardTable(
           ["Modul", "Peran", "Keterangan", "Status"],
           [
-            [title, label, "Halaman modul belum tersedia di /pages/", "Fallback"],
-            ["TP 2026/2027 Smt I", "MA Al-Irfaniyyah", "Sinkronisasi CBT", "Siap"]
+            [title, label, "File belum ada di deployment Vercel", "404 Pending"],
+            ["TP 2026/2027 Smt I", "MA Al-Irfaniyyah", "Upload file ke root repo untuk mengaktifkan", "Siap"]
           ]
         );
       }
@@ -823,8 +820,7 @@
     };
   </script>
 
-  <!-- Memakai layout.js bersama (MENU_ROUTES /pages/, push sidebar, mini rail, flyout) -->
-  <script src="/layout.js?v=2"></script>
+  <script src="/layout.js?v=3"></script>
 
   <script>
     (() => {

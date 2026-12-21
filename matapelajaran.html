@@ -1,0 +1,52 @@
+<!DOCTYPE html>
+<html lang="id">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
+  <meta name="theme-color" content="#0f766e" id="themeColorMeta" />
+  <title>Mata Pelajaran — CBT MA Al-Irfaniyyah</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:wght@400;500;600;700;800&display=swap" rel="stylesheet" />
+  <link rel="stylesheet" href="/assets/app.css?v=1" />
+</head>
+<body data-roles="operator" data-page-title="Mata Pelajaran">
+  <main class="content" id="page"></main>
+
+  <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
+  <script src="/supabase-config.js"></script>
+  <script src="/supabase-client.js"></script>
+  <script src="/layout.js?v=6"></script>
+  <script src="/assets/crud.js?v=1"></script>
+  <script>
+    const KELOMPOK = [
+      { value: "A", label: "A — Umum" },
+      { value: "B", label: "B — Umum" },
+      { value: "C", label: "C — Peminatan" },
+      { value: "PAI", label: "PAI — Pendidikan Agama Islam" },
+      { value: "MULOK", label: "Muatan Lokal" }
+    ];
+    const kelompokLabel = (v) => KELOMPOK.find((k) => k.value === v)?.label || v || "-";
+
+    CBT_CRUD.mount({
+      el: document.getElementById("page"),
+      table: "mapel",
+      title: "Data Mata Pelajaran",
+      subtitle: "Daftar mata pelajaran yang diujikan.",
+      entity: "mata pelajaran",
+      order: [["kelompok", true], ["nama", true]],
+      columns: [
+        { label: "Kode", value: (r) => r.kode },
+        { label: "Nama Mata Pelajaran", value: (r) => r.nama },
+        { label: "Kelompok", value: (r) => kelompokLabel(r.kelompok) }
+      ],
+      fields: [
+        { name: "kode", label: "Kode", required: true, uppercase: true, placeholder: "MTK" },
+        { name: "nama", label: "Nama Mata Pelajaran", required: true, placeholder: "Matematika" },
+        { name: "kelompok", label: "Kelompok", type: "select", options: KELOMPOK }
+      ],
+      search: (r) => `${r.kode} ${r.nama} ${kelompokLabel(r.kelompok)}`
+    });
+  </script>
+</body>
+</html>

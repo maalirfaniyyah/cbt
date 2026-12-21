@@ -128,6 +128,57 @@
   const SIDEBAR_STORAGE_KEY = "cbt_sidebar_collapsed";
   const THEME_STORAGE_KEY = "cbt_theme";
 
+  // 0. Shell: halaman yang hanya berisi <main class="content"> dibungkus otomatis
+  //    dengan sidebar + topbar yang sama seperti dashboard.html.
+  function ensureShell() {
+    if (document.getElementById("sidebar")) return;
+    const main = document.querySelector("main.content") || document.createElement("main");
+    main.classList.add("content");
+
+    const sidebar = document.createElement("aside");
+    sidebar.className = "sidebar";
+    sidebar.id = "sidebar";
+    sidebar.innerHTML = `
+      <div class="sidebar-inner">
+        <div class="sidebar-head">
+          <div class="brand-badge" title="CBT MA Al-Irfaniyyah">A-CBT</div>
+          <div class="brand-text">
+            <h1>MA Al-Irfaniyyah</h1>
+            <span id="periodeLabel">Memuat periode...</span>
+          </div>
+        </div>
+        <div class="role-pill-wrap"><span class="role-pill" id="sidebarRoleBadge"></span></div>
+        <nav class="nav-wrap" aria-label="Navigasi"><ul class="nav-list" id="navList"></ul></nav>
+        <div class="sidebar-foot">
+          <div class="user-box">
+            <strong id="userDisplay"></strong>
+            <small id="roleSubtext"></small>
+          </div>
+          <button type="button" class="logout-btn" id="logoutBtn" title="Logout">LOGOUT</button>
+        </div>
+      </div>`;
+
+    const wrap = document.createElement("div");
+    wrap.className = "main-wrap";
+    wrap.innerHTML = `
+      <header class="topbar">
+        <div class="topbar-left">
+          <button type="button" class="menu-btn" id="menuBtn"
+            aria-label="Tampilkan atau sembunyikan menu" aria-expanded="true">☰</button>
+          <h1 class="page-title" id="pageTitle">${document.body.dataset.pageTitle || ""}</h1>
+        </div>
+        <div class="topbar-actions">
+          <button type="button" class="theme-btn" id="themeToggle" aria-label="Ganti tema">
+            <span id="themeIcon">🌙</span>
+            <span class="theme-text" id="themeText">Mode Gelap</span>
+          </button>
+        </div>
+      </header>`;
+    wrap.appendChild(main);
+    document.body.prepend(sidebar, wrap);
+  }
+  ensureShell();
+
   // 1. Theme
   const themeToggle = document.getElementById("themeToggle");
   const themeIcon = document.getElementById("themeIcon");
@@ -170,6 +221,36 @@
   if (badgeEl) badgeEl.textContent = cfg.label;
   if (userEl) userEl.textContent = userId;
   if (subEl) subEl.textContent = cfg.sub;
+
+  // Halaman khusus peran tertentu: <body data-roles="operator">
+  const allowedRoles = (document.body.dataset.roles || "").split(",").map((r) => r.trim()).filter(Boolean);
+  const pageAllowed = !allowedRoles.length || allowedRoles.includes(role);
+  if (!pageAllowed) {
+    const main = document.querySelector("main.content");
+    if (main) {
+      main.innerHTML = `<section class="page-card access-denied">
+        <strong>Halaman ini khusus ${allowedRoles.join(" / ")}</strong>
+        <span>Akun ${cfg.label} tidak memiliki akses ke menu ini.</span>
+      </section>`;
+    }
+  }
+
+  // Periode aktif di header sidebar (tabel periode).
+  const periodeEl = document.getElementById("periodeLabel") || document.querySelector(".brand-text span");
+  function refreshPeriodeLabel() {
+    if (!periodeEl || !auth?.db) return;
+    auth.db
+      .from("periode")
+      .select("tahun, semester")
+      .eq("aktif", true)
+      .maybeSingle()
+      .then(({ data }) => {
+        periodeEl.textContent = data
+          ? `TP ${data.tahun} Smt ${data.semester === 1 ? "Ganjil" : "Genap"}`
+          : "Periode belum diatur";
+      });
+  }
+  refreshPeriodeLabel();
 
   // 3. Route helper (root /namafile.html)
   function getMenuUrl(fullTitle) {
@@ -453,6 +534,8 @@
     config: cfg,
     routes: NORMALIZED_ROUTES,
     getMenuUrl,
-    navigateToMenu
+    navigateToMenu,
+    pageAllowed,
+    refreshPeriodeLabel
   };
 })();

@@ -1,0 +1,57 @@
+<!DOCTYPE html>
+<html lang="id">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
+  <meta name="theme-color" content="#0f766e" id="themeColorMeta" />
+  <title>Guru — CBT MA Al-Irfaniyyah</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:wght@400;500;600;700;800&display=swap" rel="stylesheet" />
+  <link rel="stylesheet" href="/assets/app.css?v=1" />
+</head>
+<body data-roles="operator" data-page-title="Guru">
+  <main class="content" id="page"></main>
+
+  <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
+  <script src="/supabase-config.js"></script>
+  <script src="/supabase-client.js"></script>
+  <script src="/layout.js?v=6"></script>
+  <script src="/assets/crud.js?v=1"></script>
+  <script>
+    CBT_CRUD.mount({
+      el: document.getElementById("page"),
+      table: "guru",
+      title: "Data Guru",
+      subtitle: "Data guru untuk bank soal, pengawas, dan wali kelas. Akun login guru dibuat di User Management.",
+      entity: "guru",
+      order: [["nama", true]],
+      defaults: { aktif: true },
+      columns: [
+        { label: "Nama Guru", value: (r) => r.nama },
+        { label: "NIP / NUPTK", value: (r) => r.nip || "-" },
+        {
+          label: "Status",
+          html: (r) =>
+            r.aktif
+              ? `<span class="badge badge-success">Aktif</span>`
+              : `<span class="badge badge-muted">Nonaktif</span>`
+        }
+      ],
+      fields: [
+        { name: "nama", label: "Nama Lengkap (dengan gelar)", required: true, placeholder: "Nani Yuningsih, S.Pd., Gr." },
+        {
+          name: "nip",
+          label: "NIP / NUPTK",
+          inputmode: "numeric",
+          placeholder: "Boleh dikosongkan",
+          pattern: /^[0-9 .-]+$/,
+          patternMessage: "NIP / NUPTK hanya boleh berisi angka."
+        },
+        { name: "aktif", label: "Guru masih aktif mengajar", type: "checkbox" }
+      ],
+      search: (r) => `${r.nama} ${r.nip || ""}`
+    });
+  </script>
+</body>
+</html>

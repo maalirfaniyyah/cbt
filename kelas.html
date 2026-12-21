@@ -1,0 +1,66 @@
+<!DOCTYPE html>
+<html lang="id">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
+  <meta name="theme-color" content="#0f766e" id="themeColorMeta" />
+  <title>Kelas / Rombel — CBT MA Al-Irfaniyyah</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:wght@400;500;600;700;800&display=swap" rel="stylesheet" />
+  <link rel="stylesheet" href="/assets/app.css?v=1" />
+</head>
+<body data-roles="operator" data-page-title="Kelas / Rombel">
+  <main class="content" id="page"></main>
+
+  <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
+  <script src="/supabase-config.js"></script>
+  <script src="/supabase-client.js"></script>
+  <script src="/layout.js?v=6"></script>
+  <script src="/assets/crud.js?v=1"></script>
+  <script>
+    const TINGKAT = [
+      { value: 10, label: "X (kelas 10)" },
+      { value: 11, label: "XI (kelas 11)" },
+      { value: 12, label: "XII (kelas 12)" }
+    ];
+    const ROMAWI = { 10: "X", 11: "XI", 12: "XII" };
+    const db = window.CBT_AUTH?.db;
+
+    async function opsiJurusan() {
+      const { data } = await db.from("jurusan").select("id, kode, nama").order("kode");
+      return (data || []).map((j) => ({ value: j.id, label: `${j.kode} — ${j.nama}` }));
+    }
+
+    async function opsiGuru() {
+      const { data } = await db.from("guru").select("id, nama").eq("aktif", true).order("nama");
+      return (data || []).map((g) => ({ value: g.id, label: g.nama }));
+    }
+
+    CBT_CRUD.mount({
+      el: document.getElementById("page"),
+      table: "kelas",
+      title: "Data Kelas / Rombel",
+      subtitle: "Rombongan belajar beserta jurusan dan wali kelasnya.",
+      entity: "kelas",
+      select: "*, jurusan(kode, nama), wali:guru(nama)",
+      order: [["tingkat", true], ["nama", true]],
+      columns: [
+        { label: "Nama Kelas", value: (r) => r.nama },
+        { label: "Tingkat", value: (r) => ROMAWI[r.tingkat] || r.tingkat },
+        { label: "Jurusan", value: (r) => r.jurusan?.kode || "-" },
+        { label: "Wali Kelas", value: (r) => r.wali?.nama || "-" }
+      ],
+      fields: [
+        { name: "nama", label: "Nama Kelas", required: true, placeholder: "X IPA 1" },
+        { name: "tingkat", label: "Tingkat", type: "select", required: true, numeric: true, options: TINGKAT },
+        { name: "jurusan_id", label: "Jurusan", type: "select", numeric: true, options: opsiJurusan,
+          help: "Kosongkan bila kelas belum dibagi jurusan." },
+        { name: "wali_guru_id", label: "Wali Kelas", type: "select", numeric: true, options: opsiGuru,
+          help: "Daftar diambil dari menu Data Umum → Guru (yang aktif)." }
+      ],
+      search: (r) => `${r.nama} ${ROMAWI[r.tingkat] || ""} ${r.jurusan?.kode || ""} ${r.wali?.nama || ""}`
+    });
+  </script>
+</body>
+</html>

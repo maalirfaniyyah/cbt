@@ -166,7 +166,17 @@
           </div>
           <div class="toolbar">
             <input type="search" class="search-input" placeholder="Cari ${esc(entity)}..." aria-label="Cari" />
+            ${(opts.filters || [])
+              .map(
+                (f, i) =>
+                  `<select class="field-input filter-select" data-filter="${i}" aria-label="${esc(f.label)}">
+                    <option value="">${esc(f.label)}</option></select>`
+              )
+              .join("")}
             <button type="button" class="btn btn-ghost" data-act="reload" title="Muat ulang">↻</button>
+            ${(opts.actions || [])
+              .map((a, i) => `<button type="button" class="btn btn-ghost" data-action="${i}">${esc(a.label)}</button>`)
+              .join("")}
             <button type="button" class="btn btn-solid" data-act="add">+ Tambah</button>
           </div>
         </div>
@@ -194,16 +204,24 @@
       tbody.innerHTML = `<tr><td colspan="${colspan}" class="table-state">${text}</td></tr>`;
     }
 
+    const filterSelects = [...opts.el.querySelectorAll("[data-filter]")];
+
     function render() {
       const q = searchInput.value.trim().toLowerCase();
-      const shown = q
-        ? rows.filter((r) => (opts.search ? opts.search(r) : JSON.stringify(r)).toLowerCase().includes(q))
-        : rows;
+      const active = filterSelects
+        .map((sel) => ({ f: opts.filters[Number(sel.dataset.filter)], v: sel.value }))
+        .filter((x) => x.v !== "");
+      const shown = rows.filter(
+        (r) =>
+          active.every(({ f, v }) => String(f.value ? f.value(r) : r[f.key] ?? "") === v) &&
+          (!q || (opts.search ? opts.search(r) : JSON.stringify(r)).toLowerCase().includes(q))
+      );
+      const filtered = q || active.length;
 
       if (!rows.length) {
         setState(`Belum ada ${esc(entity)}. Klik <b>+ Tambah</b> untuk menambahkan.`);
       } else if (!shown.length) {
-        setState(`Tidak ada ${esc(entity)} yang cocok dengan "${esc(q)}".`);
+        setState(`Tidak ada ${esc(entity)} yang cocok dengan pencarian/filter.`);
       } else {
         tbody.innerHTML = shown
           .map(
@@ -218,7 +236,7 @@
           )
           .join("");
       }
-      foot.textContent = q ? `${shown.length} dari ${rows.length} ${entity}` : `Total ${rows.length} ${entity}`;
+      foot.textContent = filtered ? `${shown.length} dari ${rows.length} ${entity}` : `Total ${rows.length} ${entity}`;
     }
 
     async function load() {
@@ -336,8 +354,25 @@
     opts.el.querySelector('[data-act="reload"]').onclick = load;
     searchInput.addEventListener("input", render);
 
+    const api = { reload: load, getRows: () => rows };
+
+    filterSelects.forEach((sel) => {
+      const f = opts.filters[Number(sel.dataset.filter)];
+      resolveOptions(f).then((list) => {
+        sel.insertAdjacentHTML(
+          "beforeend",
+          list.map((o) => `<option value="${esc(o.value)}">${esc(o.label)}</option>`).join("")
+        );
+      });
+      sel.addEventListener("change", render);
+    });
+
+    opts.el.querySelectorAll("[data-action]").forEach((btn) => {
+      btn.onclick = () => opts.actions[Number(btn.dataset.action)].onClick(api);
+    });
+
     load();
-    return { reload: load };
+    return api;
   }
 
   const capitalize = (s) => s.charAt(0).toUpperCase() + s.slice(1);

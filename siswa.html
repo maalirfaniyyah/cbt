@@ -1,0 +1,445 @@
+<!DOCTYPE html>
+<html lang="id">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
+  <meta name="theme-color" content="#0f766e" id="themeColorMeta" />
+  <title>Siswa — CBT MA Al-Irfaniyyah</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:wght@400;500;600;700;800&display=swap" rel="stylesheet" />
+  <link rel="stylesheet" href="/assets/app.css?v=2" />
+</head>
+<body data-roles="operator" data-page-title="Siswa">
+  <main class="content" id="page"></main>
+
+  <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
+  <script src="/supabase-config.js"></script>
+  <script src="/supabase-client.js"></script>
+  <script src="/layout.js?v=6"></script>
+  <script src="/assets/crud.js?v=2"></script>
+  <script>
+    (() => {
+      if (!window.CBT_LAYOUT?.pageAllowed) return;
+      const db = CBT_AUTH.db;
+      const { toast, createModal, friendlyError, esc } = CBT_CRUD;
+
+      // ---------- Data bantu ----------
+      const JK = [
+        { value: "L", label: "Laki-laki" },
+        { value: "P", label: "Perempuan" }
+      ];
+      const norm = (s) => String(s ?? "").trim().replace(/\s+/g, " ").toUpperCase();
+
+      // Password ujian: 6 karakter tanpa huruf/angka yang mirip (O/0, I/1/L).
+      const PW_CHARS = "ABCDEFGHJKMNPQRSTUVWXYZ23456789";
+      function generatePassword() {
+        const buf = new Uint32Array(6);
+        crypto.getRandomValues(buf);
+        return Array.from(buf, (n) => PW_CHARS[n % PW_CHARS.length]).join("");
+      }
+
+      let kelasList = [];
+      const kelasReady = db
+        .from("kelas")
+        .select("id, nama, tingkat")
+        .order("tingkat")
+        .order("nama")
+        .then(({ data }) => (kelasList = data || []));
+      const opsiKelas = async () => {
+        await kelasReady;
+        return kelasList.map((k) => ({ value: k.id, label: k.nama }));
+      };
+
+      // SheetJS dimuat hanya saat dibutuhkan (impor/ekspor).
+      let xlsxPromise = null;
+      function loadXlsx() {
+        xlsxPromise ||= new Promise((resolve, reject) => {
+          const s = document.createElement("script");
+          s.src = "https://cdn.sheetjs.com/xlsx-0.20.3/package/dist/xlsx.full.min.js";
+          s.onload = () => resolve(window.XLSX);
+          s.onerror = () => {
+            xlsxPromise = null;
+            reject(new Error("Gagal memuat modul Excel. Periksa koneksi internet."));
+          };
+          document.head.appendChild(s);
+        });
+        return xlsxPromise;
+      }
+
+      const today = () => new Date().toISOString().slice(0, 10);
+
+      // ---------- Tabel siswa ----------
+      const table = CBT_CRUD.mount({
+        el: document.getElementById("page"),
+        table: "siswa",
+        title: "Data Siswa",
+        subtitle: "Peserta ujian. Password ujian dicetak di kartu ujian dan dipakai login di Server Ujian lab.",
+        entity: "siswa",
+        select: "*, kelas(nama)",
+        order: [["nama", true]],
+        defaults: { aktif: true },
+        filters: [{ key: "kelas_id", label: "Semua kelas", options: opsiKelas }],
+        actions: [
+          { label: "⬆ Impor Excel", onClick: (api) => openImport(api) },
+          { label: "⬇ Ekspor Excel", onClick: (api) => exportExcel(api.getRows()) }
+        ],
+        columns: [
+          { label: "Nama Siswa", value: (r) => r.nama },
+          { label: "NISN", value: (r) => r.nisn || "-" },
+          { label: "NIS", value: (r) => r.nis || "-" },
+          { label: "L/P", value: (r) => r.jk || "-" },
+          { label: "Kelas", value: (r) => r.kelas?.nama || "-" },
+          { label: "Password", html: (r) => `<span class="mono">${esc(r.password_ujian)}</span>` },
+          {
+            label: "Status",
+            html: (r) =>
+              r.aktif
+                ? `<span class="badge badge-success">Aktif</span>`
+                : `<span class="badge badge-muted">Nonaktif</span>`
+          }
+        ],
+        fields: [
+          { name: "nama", label: "Nama Lengkap", required: true, placeholder: "Ahmad Fauzi" },
+          {
+            name: "nisn",
+            label: "NISN",
+            inputmode: "numeric",
+            placeholder: "10 digit, boleh dikosongkan",
+            pattern: /^\d{10}$/,
+            patternMessage: "NISN harus 10 digit angka."
+          },
+          { name: "nis", label: "NIS", inputmode: "numeric", placeholder: "Nomor induk sekolah" },
+          { name: "jk", label: "Jenis Kelamin", type: "select", required: true, options: JK },
+          { name: "kelas_id", label: "Kelas", type: "select", numeric: true, options: opsiKelas },
+          {
+            name: "password_ujian",
+            label: "Password Ujian",
+            uppercase: true,
+            placeholder: "Kosongkan untuk dibuat otomatis",
+            help: "Dicetak di kartu ujian. Kosongkan agar dibuat otomatis (6 karakter)."
+          },
+          { name: "aktif", label: "Siswa aktif (ikut ujian)", type: "checkbox" }
+        ],
+        beforeSave: (payload) => {
+          if (!payload.password_ujian) payload.password_ujian = generatePassword();
+          return payload;
+        },
+        search: (r) => `${r.nama} ${r.nisn || ""} ${r.nis || ""} ${r.kelas?.nama || ""}`
+      });
+
+      // ---------- Ekspor ----------
+      async function exportExcel(rows) {
+        if (!rows.length) {
+          toast("Belum ada data siswa untuk diekspor.", true);
+          return;
+        }
+        try {
+          const XLSX = await loadXlsx();
+          const sheet = XLSX.utils.json_to_sheet(
+            rows.map((r) => ({
+              NISN: r.nisn || "",
+              NIS: r.nis || "",
+              Nama: r.nama,
+              JK: r.jk || "",
+              Kelas: r.kelas?.nama || "",
+              Password: r.password_ujian,
+              Status: r.aktif ? "Aktif" : "Nonaktif"
+            }))
+          );
+          sheet["!cols"] = [{ wch: 13 }, { wch: 10 }, { wch: 32 }, { wch: 5 }, { wch: 12 }, { wch: 10 }, { wch: 9 }];
+          const wb = XLSX.utils.book_new();
+          XLSX.utils.book_append_sheet(wb, sheet, "Siswa");
+          XLSX.writeFile(wb, `data-siswa-${today()}.xlsx`);
+        } catch (err) {
+          toast(err.message, true);
+        }
+      }
+
+      async function downloadTemplate() {
+        try {
+          const XLSX = await loadXlsx();
+          await kelasReady;
+          const wb = XLSX.utils.book_new();
+          const data = XLSX.utils.aoa_to_sheet([
+            ["NISN", "NIS", "Nama", "JK", "Kelas", "Password"],
+            ["0012345678", "2026001", "Ahmad Fauzi", "L", kelasList[0]?.nama || "X IPA 1", ""],
+            ["0012345679", "2026002", "Siti Aminah", "P", kelasList[0]?.nama || "X IPA 1", ""]
+          ]);
+          data["!cols"] = [{ wch: 13 }, { wch: 10 }, { wch: 32 }, { wch: 5 }, { wch: 12 }, { wch: 10 }];
+          XLSX.utils.book_append_sheet(wb, data, "Siswa");
+          XLSX.utils.book_append_sheet(
+            wb,
+            XLSX.utils.aoa_to_sheet([["Nama Kelas (salin persis ke kolom Kelas)"], ...kelasList.map((k) => [k.nama])]),
+            "Daftar Kelas"
+          );
+          XLSX.utils.book_append_sheet(
+            wb,
+            XLSX.utils.aoa_to_sheet([
+              ["Petunjuk pengisian"],
+              ["1. Isi mulai baris ke-2 di sheet Siswa. Baris contoh boleh dihapus/ditimpa."],
+              ["2. Nama dan JK (L/P) wajib diisi."],
+              ["3. NISN 10 digit. Siswa dengan NISN yang sudah ada akan DIPERBARUI, bukan ditambah."],
+              ["4. Kelas harus sama persis dengan sheet Daftar Kelas (buat kelasnya dulu di menu Kelas)."],
+              ["5. Password boleh dikosongkan: siswa baru dibuatkan otomatis, siswa lama tetap passwordnya."]
+            ]),
+            "Petunjuk"
+          );
+          XLSX.writeFile(wb, "template-impor-siswa.xlsx");
+        } catch (err) {
+          toast(err.message, true);
+        }
+      }
+
+      // ---------- Impor ----------
+      const HEADER_MAP = {
+        nisn: "nisn",
+        nis: "nis",
+        nipd: "nis",
+        nama: "nama",
+        namasiswa: "nama",
+        namalengkap: "nama",
+        jk: "jk",
+        lp: "jk",
+        jeniskelamin: "jk",
+        gender: "jk",
+        kelas: "kelas",
+        rombel: "kelas",
+        namakelas: "kelas",
+        password: "password",
+        passwordujian: "password",
+        pass: "password"
+      };
+
+      function parseJk(v) {
+        const s = norm(v);
+        if (["L", "LAKI-LAKI", "LAKI LAKI", "LAKI", "PRIA"].includes(s)) return "L";
+        if (["P", "PEREMPUAN", "WANITA"].includes(s)) return "P";
+        return null;
+      }
+
+      async function analyse(file, existing) {
+        const XLSX = await loadXlsx();
+        await kelasReady;
+        const wb = XLSX.read(await file.arrayBuffer());
+        const ws = wb.Sheets[wb.SheetNames[0]];
+        const aoa = XLSX.utils.sheet_to_json(ws, { header: 1, raw: false, defval: "" });
+
+        const headerIdx = aoa.findIndex((row) =>
+          row.some((c) => HEADER_MAP[String(c).toLowerCase().replace(/[^a-z]/g, "")] === "nama")
+        );
+        if (headerIdx < 0) throw new Error("Kolom 'Nama' tidak ditemukan. Gunakan template impor.");
+
+        const cols = aoa[headerIdx].map((c) => HEADER_MAP[String(c).toLowerCase().replace(/[^a-z]/g, "")] || null);
+        const kelasByName = new Map(kelasList.map((k) => [norm(k.nama), k]));
+        const byNisn = new Map(existing.filter((s) => s.nisn).map((s) => [s.nisn, s]));
+        const seen = new Set();
+
+        return aoa
+          .slice(headerIdx + 1)
+          .map((row, i) => {
+            const get = (key) => String(row[cols.indexOf(key)] ?? "").trim();
+            return { line: headerIdx + i + 2, get, empty: row.every((c) => String(c).trim() === "") };
+          })
+          .filter((r) => !r.empty)
+          .map(({ line, get }) => {
+            const errors = [];
+            const nama = get("nama").replace(/\s+/g, " ");
+            if (!nama) errors.push("Nama kosong");
+
+            const jkRaw = get("jk");
+            const jk = parseJk(jkRaw);
+            if (!jk) errors.push(jkRaw ? `JK "${jkRaw}" tidak dikenal (isi L/P)` : "JK kosong");
+
+            let nisn = get("nisn").replace(/[\s.'-]/g, "");
+            if (nisn && /^\d{1,9}$/.test(nisn)) nisn = nisn.padStart(10, "0"); // nol depan hilang di Excel
+            if (nisn && !/^\d{10}$/.test(nisn)) errors.push("NISN harus 10 digit angka");
+            if (nisn && seen.has(nisn)) errors.push("NISN ganda di file");
+            if (nisn) seen.add(nisn);
+
+            const kelasRaw = get("kelas");
+            const kelas = kelasRaw ? kelasByName.get(norm(kelasRaw)) : null;
+            if (kelasRaw && !kelas) errors.push(`Kelas "${kelasRaw}" belum ada`);
+
+            const password = norm(get("password")).replace(/\s/g, "");
+            const target = nisn ? byNisn.get(nisn) : null;
+
+            return {
+              line,
+              nama,
+              jk,
+              nisn: nisn || null,
+              nis: get("nis") || null,
+              kelasNama: kelas?.nama || kelasRaw || "",
+              kelas_id: kelas?.id ?? null,
+              password,
+              target,
+              errors,
+              status: errors.length ? "err" : target ? "upd" : "ok"
+            };
+          });
+      }
+
+      function openImport(api) {
+        const modal = createModal();
+        modal.el.querySelector(".modal").classList.add("modal-wide");
+        modal.head.textContent = "Impor Siswa dari Excel";
+        modal.body.innerHTML = `
+          <ol class="import-steps">
+            <li><a href="#" data-act="tpl">Unduh template Excel</a>, lalu isi data siswa.</li>
+            <li>Pastikan kelasnya sudah dibuat di menu <b>Kelas / Rombel</b>.</li>
+            <li>Pilih file di bawah. Data dicek dulu sebelum disimpan.</li>
+          </ol>
+          <label class="file-drop">
+            <input type="file" accept=".xlsx,.xls,.csv" />
+            <span data-label>📄 Klik untuk memilih file Excel (.xlsx), atau seret file ke sini</span>
+          </label>
+          <div data-result></div>`;
+        modal.foot.innerHTML = `
+          <button type="button" class="btn btn-ghost" data-act="close">Tutup</button>
+          <button type="button" class="btn btn-solid" data-act="save" disabled>Simpan</button>`;
+        modal.open();
+
+        const input = modal.body.querySelector("input[type=file]");
+        const drop = modal.body.querySelector(".file-drop");
+        const result = modal.body.querySelector("[data-result]");
+        const saveBtn = modal.foot.querySelector('[data-act="save"]');
+        let parsed = [];
+
+        modal.body.querySelector('[data-act="tpl"]').onclick = (e) => {
+          e.preventDefault();
+          downloadTemplate();
+        };
+        const closeModal = () => {
+          modal.close();
+          setTimeout(() => modal.el.remove(), 300);
+        };
+        modal.foot.querySelector('[data-act="close"]').onclick = closeModal;
+
+        ["dragover", "dragenter"].forEach((ev) =>
+          drop.addEventListener(ev, (e) => {
+            e.preventDefault();
+            drop.classList.add("drag");
+          })
+        );
+        ["dragleave", "drop"].forEach((ev) => drop.addEventListener(ev, () => drop.classList.remove("drag")));
+        drop.addEventListener("drop", (e) => {
+          e.preventDefault();
+          if (e.dataTransfer.files[0]) handleFile(e.dataTransfer.files[0]);
+        });
+        input.onchange = () => input.files[0] && handleFile(input.files[0]);
+
+        async function handleFile(file) {
+          drop.querySelector("[data-label]").textContent = `📄 ${file.name}`;
+          result.innerHTML = `<div class="table-state">Membaca file...</div>`;
+          saveBtn.disabled = true;
+          try {
+            parsed = await analyse(file, api.getRows());
+          } catch (err) {
+            result.innerHTML = `<div class="form-error show">${esc(err.message)}</div>`;
+            return;
+          }
+          const n = (s) => parsed.filter((r) => r.status === s).length;
+          const valid = n("ok") + n("upd");
+          const label = { ok: "Baru", upd: "Perbarui", err: "Salah" };
+          const sorted = [...parsed].sort((a, b) => (a.status === "err" ? -1 : 0) - (b.status === "err" ? -1 : 0));
+
+          result.innerHTML = parsed.length
+            ? `<div class="chips">
+                 <span class="chip">${parsed.length} baris</span>
+                 <span class="chip ok">${n("ok")} siswa baru</span>
+                 <span class="chip upd">${n("upd")} diperbarui (NISN sudah ada)</span>
+                 <span class="chip err">${n("err")} salah (dilewati)</span>
+               </div>
+               <div class="preview-wrap" style="margin-top:12px">
+                 <table class="data-table">
+                   <thead><tr><th>Baris</th><th>Status</th><th>Nama</th><th>NISN</th><th>JK</th><th>Kelas</th><th>Keterangan</th></tr></thead>
+                   <tbody>${sorted
+                     .map(
+                       (r) => `<tr class="${r.status === "err" ? "row-err" : ""}">
+                         <td>${r.line}</td>
+                         <td><span class="chip ${r.status}">${label[r.status]}</span></td>
+                         <td>${esc(r.nama)}</td><td>${esc(r.nisn || "-")}</td><td>${esc(r.jk || "-")}</td>
+                         <td>${esc(r.kelasNama || "-")}</td>
+                         <td class="msg">${esc(r.errors.join("; ") || (r.target ? `Data lama: ${r.target.nama}` : ""))}</td>
+                       </tr>`
+                     )
+                     .join("")}</tbody>
+                 </table>
+               </div>`
+            : `<div class="form-error show">File tidak berisi data siswa.</div>`;
+
+          saveBtn.disabled = !valid;
+          saveBtn.textContent = valid ? `Simpan ${valid} siswa` : "Simpan";
+        }
+
+        saveBtn.onclick = async () => {
+          const inserts = parsed.filter((r) => r.status === "ok");
+          const updates = parsed.filter((r) => r.status === "upd");
+          const total = inserts.length + updates.length;
+          let done = 0;
+          const failures = [];
+
+          saveBtn.disabled = true;
+          modal.foot.querySelector('[data-act="close"]').disabled = true;
+          result.insertAdjacentHTML(
+            "afterbegin",
+            `<div style="margin-bottom:12px"><div class="progress"><div></div></div>
+             <small data-progress>Menyimpan 0 dari ${total}...</small></div>`
+          );
+          const bar = result.querySelector(".progress > div");
+          const txt = result.querySelector("[data-progress]");
+          const tick = (k) => {
+            done += k;
+            bar.style.width = `${Math.round((done / total) * 100)}%`;
+            txt.textContent = `Menyimpan ${done} dari ${total}...`;
+          };
+
+          // Siswa baru: per 200 baris sekaligus.
+          for (let i = 0; i < inserts.length; i += 200) {
+            const chunk = inserts.slice(i, i + 200);
+            const { error } = await db.from("siswa").insert(
+              chunk.map((r) => ({
+                nama: r.nama,
+                nisn: r.nisn,
+                nis: r.nis,
+                jk: r.jk,
+                kelas_id: r.kelas_id,
+                password_ujian: r.password || generatePassword(),
+                aktif: true
+              }))
+            );
+            if (error) failures.push(`Baris ${chunk[0].line}–${chunk[chunk.length - 1].line}: ${friendlyError(error, "siswa")}`);
+            tick(chunk.length);
+          }
+
+          // Siswa lama (NISN sama): password lama dipertahankan bila kolom Password kosong.
+          for (let i = 0; i < updates.length; i += 5) {
+            await Promise.all(
+              updates.slice(i, i + 5).map(async (r) => {
+                const payload = { nama: r.nama, nis: r.nis, jk: r.jk, kelas_id: r.kelas_id };
+                if (r.password) payload.password_ujian = r.password;
+                const { error } = await db.from("siswa").update(payload).eq("id", r.target.id);
+                if (error) failures.push(`Baris ${r.line} (${r.nama}): ${friendlyError(error, "siswa")}`);
+                tick(1);
+              })
+            );
+          }
+
+          modal.foot.querySelector('[data-act="close"]').disabled = false;
+          await api.reload();
+          if (failures.length) {
+            txt.innerHTML = `<span style="color:var(--danger)">Selesai dengan ${failures.length} kegagalan:</span><br>${failures
+              .map(esc)
+              .join("<br>")}`;
+            toast(`Impor selesai, ${failures.length} gagal. Lihat rincian.`, true);
+          } else {
+            toast(`${total} siswa berhasil disimpan.`);
+            closeModal();
+          }
+        };
+      }
+    })();
+  </script>
+</body>
+</html>

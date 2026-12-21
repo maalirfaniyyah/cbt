@@ -359,6 +359,59 @@
       transform: scale(0.99);
     }
 
+    .btn-submit:disabled {
+      opacity: 0.65;
+      cursor: wait;
+    }
+
+    .login-error {
+      display: none;
+      margin: 0 0 14px;
+      padding: 11px 13px;
+      border-radius: 11px;
+      font-size: 0.84rem;
+      line-height: 1.45;
+      background: rgba(220, 38, 38, 0.1);
+      color: #b91c1c;
+      border: 1px solid rgba(220, 38, 38, 0.25);
+    }
+
+    body.dark .login-error {
+      color: #fca5a5;
+    }
+
+    .login-error.show {
+      display: block;
+    }
+
+    .siswa-info {
+      display: none;
+      padding: 16px;
+      border-radius: 13px;
+      background: var(--primary-soft);
+      color: var(--primary-text);
+      font-size: 0.88rem;
+      line-height: 1.55;
+    }
+
+    .siswa-info strong {
+      display: block;
+      font-size: 0.95rem;
+      margin-bottom: 6px;
+    }
+
+    .siswa-info ol {
+      margin: 8px 0 0 18px;
+    }
+
+    body.role-siswa .siswa-info {
+      display: block;
+    }
+
+    body.role-siswa #loginForm {
+      display: none;
+    }
+
     .footer {
       text-align: center;
       font-size: 0.76rem;
@@ -442,36 +495,46 @@
         <p class="login-subtitle">Masuk sesuai hak akses akun Anda</p>
 
         <div class="role-tabs" role="tablist">
-          <button type="button" class="role-tab active" data-role="siswa">Siswa</button>
-          <button type="button" class="role-tab" data-role="guru">Guru</button>
+          <button type="button" class="role-tab" data-role="siswa">Siswa</button>
+          <button type="button" class="role-tab active" data-role="guru">Guru</button>
           <button type="button" class="role-tab" data-role="operator">Operator</button>
         </div>
 
-        <form id="loginForm" autocomplete="on">
+        <div class="siswa-info">
+          <strong>Ujian siswa dilaksanakan di lab sekolah</strong>
+          Login siswa tidak tersedia di website ini. Saat ujian:
+          <ol>
+            <li>Sambungkan HP atau komputer ke WiFi lab ujian.</li>
+            <li>Buka alamat Server Ujian yang diberikan pengawas.</li>
+            <li>Masuk dengan nomor peserta, password, dan token dari kartu ujian.</li>
+          </ol>
+        </div>
+
+        <form id="loginForm" autocomplete="on" novalidate>
           <div class="form-group">
-            <label for="username" id="usernameLabel">NISN / Nomor Peserta</label>
+            <label for="username" id="usernameLabel">Email Guru</label>
             <div class="input-wrap">
               <input
-                type="text"
+                type="email"
                 id="username"
                 name="username"
-                inputmode="numeric"
+                inputmode="email"
                 autocomplete="username"
-                placeholder="Masukkan NISN atau nomor peserta"
+                placeholder="nama@email.com"
                 required
               />
             </div>
           </div>
 
           <div class="form-group">
-            <label for="password" id="passwordLabel">Password / Token Ujian</label>
+            <label for="password" id="passwordLabel">Password</label>
             <div class="input-wrap">
               <input
                 type="password"
                 id="password"
                 name="password"
                 autocomplete="current-password"
-                placeholder="Masukkan password atau token"
+                placeholder="Masukkan password akun guru"
                 required
               />
               <button
@@ -492,8 +555,10 @@
             </label>
           </div>
 
+          <div class="login-error" id="loginError" role="alert"></div>
+
           <button type="submit" class="btn-submit" id="submitBtn">
-            Masuk sebagai Siswa
+            Masuk sebagai Guru
           </button>
         </form>
       </section>
@@ -504,6 +569,9 @@
     </footer>
   </div>
 
+  <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
+  <script src="/supabase-config.js"></script>
+  <script src="/supabase-client.js"></script>
   <script>
     const themeToggle = document.getElementById("themeToggle");
     const themeIcon = document.getElementById("themeIcon");
@@ -532,47 +600,45 @@
       togglePass.textContent = hidden ? "🙈" : "👁️";
     });
 
+    // Siswa tidak login online: ujian dilakukan di Server Ujian lokal (lab).
     const roleConfig = {
-      siswa: {
-        userLabel: "NISN / Nomor Peserta",
-        userPlaceholder: "Masukkan NISN atau nomor peserta",
-        inputMode: "numeric",
-        passLabel: "Password / Token Ujian",
-        passPlaceholder: "Masukkan password atau token",
-        btnText: "Masuk sebagai Siswa",
-        redirect: "dashboard.html?role=siswa"
-      },
       guru: {
-        userLabel: "NIP / NUPTK / Username",
-        userPlaceholder: "Masukkan username guru",
-        inputMode: "text",
-        passLabel: "Password",
+        userLabel: "Email Guru",
         passPlaceholder: "Masukkan password akun guru",
-        btnText: "Masuk sebagai Guru",
-        redirect: "dashboard.html?role=guru"
+        btnText: "Masuk sebagai Guru"
       },
       operator: {
-        userLabel: "Username Operator",
-        userPlaceholder: "Masukkan username operator",
-        inputMode: "text",
-        passLabel: "Password Admin",
+        userLabel: "Email Operator",
         passPlaceholder: "Masukkan password operator",
-        btnText: "Masuk sebagai Operator",
-        redirect: "dashboard.html?role=operator"
+        btnText: "Masuk sebagai Operator"
       }
     };
 
-    let activeRole = "siswa";
+    let activeRole = "guru";
     const tabs = document.querySelectorAll(".role-tab");
     const usernameLabel = document.getElementById("usernameLabel");
     const usernameInput = document.getElementById("username");
-    const passwordLabel = document.getElementById("passwordLabel");
     const submitBtn = document.getElementById("submitBtn");
+    const rememberInput = document.getElementById("rememberMe");
+    const loginError = document.getElementById("loginError");
 
-    const savedUser = localStorage.getItem("cbt_remember_user");
-    if (savedUser) {
-      usernameInput.value = savedUser;
-      document.getElementById("rememberMe").checked = true;
+    function showError(message) {
+      loginError.textContent = message;
+      loginError.classList.toggle("show", Boolean(message));
+    }
+
+    // Sudah login (sesi masih berlaku)? Langsung ke dashboard.
+    const existing = window.CBT_AUTH?.readIdentity();
+    if (existing) {
+      window.CBT_AUTH.verifySession().then((valid) => {
+        if (valid) window.location.replace("/dashboard.html");
+      });
+    }
+
+    const savedEmail = localStorage.getItem("cbt_remember_user");
+    if (savedEmail) {
+      usernameInput.value = savedEmail;
+      rememberInput.checked = true;
     }
 
     tabs.forEach((tab) => {
@@ -580,31 +646,56 @@
         tabs.forEach((t) => t.classList.remove("active"));
         tab.classList.add("active");
         activeRole = tab.dataset.role;
+        document.body.classList.toggle("role-siswa", activeRole === "siswa");
+        showError("");
 
         const cfg = roleConfig[activeRole];
+        if (!cfg) return;
         usernameLabel.textContent = cfg.userLabel;
-        usernameInput.placeholder = cfg.userPlaceholder;
-        usernameInput.inputMode = cfg.inputMode;
-        passwordLabel.textContent = cfg.passLabel;
         passwordInput.placeholder = cfg.passPlaceholder;
         submitBtn.textContent = cfg.btnText;
       });
     });
 
-    document.getElementById("loginForm").addEventListener("submit", (e) => {
+    document.getElementById("loginForm").addEventListener("submit", async (e) => {
       e.preventDefault();
-      const user = usernameInput.value.trim();
-      const remember = document.getElementById("rememberMe").checked;
+      showError("");
 
-      sessionStorage.setItem("cbt_role", activeRole);
-      sessionStorage.setItem("cbt_user", user);
-      if (remember) {
-        localStorage.setItem("cbt_remember_user", user);
-      } else {
-        localStorage.removeItem("cbt_remember_user");
+      const email = usernameInput.value.trim();
+      const password = passwordInput.value;
+      const remember = rememberInput.checked;
+
+      if (!email || !password) {
+        showError("Email dan password wajib diisi.");
+        return;
+      }
+      if (!window.CBT_AUTH) {
+        showError("Tidak dapat terhubung ke server. Periksa koneksi internet lalu muat ulang halaman.");
+        return;
       }
 
-      window.location.href = roleConfig[activeRole].redirect;
+      const btnText = submitBtn.textContent;
+      submitBtn.disabled = true;
+      submitBtn.textContent = "Memeriksa...";
+
+      try {
+        const result = await window.CBT_AUTH.login(email, password, activeRole, remember);
+        if (!result.ok) {
+          showError(result.message);
+          return;
+        }
+        if (remember) {
+          localStorage.setItem("cbt_remember_user", email);
+        } else {
+          localStorage.removeItem("cbt_remember_user");
+        }
+        window.location.replace("/dashboard.html");
+      } catch (err) {
+        showError("Tidak dapat terhubung ke server. Periksa koneksi internet lalu coba lagi.");
+      } finally {
+        submitBtn.disabled = false;
+        submitBtn.textContent = btnText;
+      }
     });
   </script>
 </body>

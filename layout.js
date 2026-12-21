@@ -147,11 +147,21 @@
     applyTheme(!document.body.classList.contains("dark"));
   });
 
-  // 2. Role & user info
-  const params = new URLSearchParams(window.location.search);
-  const rawRole = (params.get("role") || sessionStorage.getItem("cbt_role") || "operator").toLowerCase();
-  const role = ["siswa", "guru", "operator"].includes(rawRole) ? rawRole : "operator";
-  const userId = sessionStorage.getItem("cbt_user") || (role === "operator" ? "Operator Utama" : `Akun ${role}`);
+  // 2. Role & user info — dari akun yang login (supabase-client.js), bukan dari URL.
+  //    Belum login? Kembali ke halaman login.
+  const auth = window.CBT_AUTH;
+  const identity = auth?.readIdentity();
+  if (!identity || !ROLE_CONFIG[identity.role]) {
+    window.location.replace("/index.html");
+    return;
+  }
+  // Cek di latar belakang bahwa sesi Supabase masih berlaku (mis. sudah kedaluwarsa).
+  auth.verifySession().then((valid) => {
+    if (!valid) window.location.replace("/index.html");
+  });
+
+  const role = identity.role;
+  const userId = identity.nama || identity.email;
   const cfg = ROLE_CONFIG[role];
 
   const badgeEl = document.getElementById("sidebarRoleBadge");
@@ -165,9 +175,7 @@
   function getMenuUrl(fullTitle) {
     const file = NORMALIZED_ROUTES[fullTitle];
     if (!file) return null;
-    const url = new URL(file, window.location.origin);
-    url.searchParams.set("role", role);
-    return url.toString();
+    return new URL(file, window.location.origin).toString();
   }
 
   function navigateToMenu(fullTitle, fallbackEl, onFallbackSelect) {
@@ -429,10 +437,13 @@
     }
   });
 
-  logoutBtn?.addEventListener("click", () => {
-    sessionStorage.removeItem("cbt_role");
-    sessionStorage.removeItem("cbt_user");
-    window.location.href = "/index.html";
+  logoutBtn?.addEventListener("click", async () => {
+    logoutBtn.disabled = true;
+    try {
+      await auth.logout();
+    } finally {
+      window.location.replace("/index.html");
+    }
   });
 
   // Expose kecil untuk halaman spesifik (mis. dashboard.html)

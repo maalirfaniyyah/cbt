@@ -820,12 +820,16 @@
     };
   </script>
 
-  <!-- Memakai layout.js di root dengan MENU_ROUTES mengarah ke /namafile.html -->
-  <script src="/layout.js?v=4"></script>
+  <!-- Supabase + sesi login, lalu layout.js (sidebar) -->
+  <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
+  <script src="/supabase-config.js"></script>
+  <script src="/supabase-client.js"></script>
+  <script src="/layout.js?v=5"></script>
 
   <script>
     (() => {
-      const role = window.CBT_LAYOUT?.role || "operator";
+      if (!window.CBT_LAYOUT) return; // belum login: layout.js sedang mengalihkan ke /index.html
+      const role = window.CBT_LAYOUT.role;
       const label = window.CBT_LAYOUT?.config?.label || "Operator";
       const data = DASHBOARD_DATA[role] || DASHBOARD_DATA.operator;
 

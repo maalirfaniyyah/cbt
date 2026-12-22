@@ -512,15 +512,15 @@
 
         <form id="loginForm" autocomplete="on" novalidate>
           <div class="form-group">
-            <label for="username" id="usernameLabel">Email Guru</label>
+            <label for="username" id="usernameLabel">NUPTK / NIP / Email Guru</label>
             <div class="input-wrap">
               <input
-                type="email"
+                type="text"
                 id="username"
                 name="username"
-                inputmode="email"
+                inputmode="text"
                 autocomplete="username"
-                placeholder="nama@email.com"
+                placeholder="Masukkan NUPTK atau NIP"
                 required
               />
             </div>
@@ -603,12 +603,16 @@
     // Siswa tidak login online: ujian dilakukan di Server Ujian lokal (lab).
     const roleConfig = {
       guru: {
-        userLabel: "Email Guru",
+        userLabel: "NUPTK / NIP / Email Guru",
+        userPlaceholder: "Masukkan NUPTK atau NIP",
+        inputMode: "text",
         passPlaceholder: "Masukkan password akun guru",
         btnText: "Masuk sebagai Guru"
       },
       operator: {
         userLabel: "Email Operator",
+        userPlaceholder: "nama@email.com",
+        inputMode: "email",
         passPlaceholder: "Masukkan password operator",
         btnText: "Masuk sebagai Operator"
       }
@@ -652,6 +656,8 @@
         const cfg = roleConfig[activeRole];
         if (!cfg) return;
         usernameLabel.textContent = cfg.userLabel;
+        usernameInput.placeholder = cfg.userPlaceholder;
+        usernameInput.inputMode = cfg.inputMode;
         passwordInput.placeholder = cfg.passPlaceholder;
         submitBtn.textContent = cfg.btnText;
       });
@@ -666,7 +672,7 @@
       const remember = rememberInput.checked;
 
       if (!email || !password) {
-        showError("Email dan password wajib diisi.");
+        showError(`${activeRole === "guru" ? "NUPTK/NIP" : "Email"} dan password wajib diisi.`);
         return;
       }
       if (!window.CBT_AUTH) {

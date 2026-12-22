@@ -4,9 +4,12 @@
 // Hanya bisa dipanggil oleh akun berperan OPERATOR.
 // Kunci rahasia (service role) hanya ada di server Supabase, tidak di website.
 //
+// Login guru: email asli, ATAU username (NUPTK/NIP) yang disimpan sebagai
+// email internal "<username>@guru.acbt.local" (tidak pernah dikirimi email).
+//
 // Aksi (POST JSON):
 //   { action: "list" }
-//   { action: "create", guru_id, email, password }
+//   { action: "create", guru_id, username | email, password }
 //   { action: "reset_password", user_id, password }
 //   { action: "delete", user_id }
 // =====================================================================
@@ -34,6 +37,11 @@ function serviceKey(): string {
 }
 
 const EMAIL_RE = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
+const USERNAME_RE = /^[A-Za-z0-9._-]{3,40}$/;
+const USERNAME_DOMAIN = "guru.acbt.local";
+
+const usernameOf = (email?: string | null) =>
+  email && email.endsWith(`@${USERNAME_DOMAIN}`) ? email.slice(0, -(USERNAME_DOMAIN.length + 1)) : null;
 
 Deno.serve(async (req) => {
   if (req.method === "OPTIONS") return new Response("ok", { headers: CORS });
@@ -69,7 +77,7 @@ Deno.serve(async (req) => {
   }
 
   function checkPassword(pw: unknown): string | null {
-    if (typeof pw !== "string" || pw.length < 8) return "Password minimal 8 karakter.";
+    if (typeof pw !== "string" || pw.length < 6) return "Password minimal 6 karakter.";
     return null;
   }
 
@@ -92,6 +100,7 @@ Deno.serve(async (req) => {
           guru_id: p.guru_id,
           nama: p.nama,
           email: byId.get(p.id)?.email ?? null,
+          username: usernameOf(byId.get(p.id)?.email),
           login_terakhir: byId.get(p.id)?.last_sign_in_at ?? null
         }))
       });
@@ -100,10 +109,14 @@ Deno.serve(async (req) => {
     // ---------------------------------------------------------------
     case "create": {
       const guruId = Number(body.guru_id);
-      const email = String(body.email ?? "").trim().toLowerCase();
+      const username = String(body.username ?? "").trim().toLowerCase();
+      const email = username ? `${username}@${USERNAME_DOMAIN}` : String(body.email ?? "").trim().toLowerCase();
       const pwErr = checkPassword(body.password);
       if (!Number.isInteger(guruId)) return json({ error: "Guru belum dipilih." }, 400);
-      if (!EMAIL_RE.test(email)) return json({ error: "Format email tidak valid." }, 400);
+      if (username && !USERNAME_RE.test(username)) {
+        return json({ error: "Username hanya boleh huruf/angka, 3–40 karakter." }, 400);
+      }
+      if (!username && !EMAIL_RE.test(email)) return json({ error: "Format email tidak valid." }, 400);
       if (pwErr) return json({ error: pwErr }, 400);
 
       const { data: guru } = await admin.from("guru").select("id, nama").eq("id", guruId).maybeSingle();
@@ -120,7 +133,9 @@ Deno.serve(async (req) => {
       });
       if (createErr || !created?.user) {
         const msg = /already|registered|exists/i.test(createErr?.message ?? "")
-          ? "Email ini sudah dipakai akun lain."
+          ? username
+            ? `Username ${username} sudah dipakai akun lain.`
+            : "Email ini sudah dipakai akun lain."
           : `Gagal membuat akun: ${createErr?.message}`;
         return json({ error: msg }, 400);
       }

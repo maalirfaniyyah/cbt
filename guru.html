@@ -8,7 +8,7 @@
   <link rel="preconnect" href="https://fonts.googleapis.com" />
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
   <link href="https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:wght@400;500;600;700;800&display=swap" rel="stylesheet" />
-  <link rel="stylesheet" href="/assets/app.css?v=2" />
+  <link rel="stylesheet" href="/assets/app.css?v=3" />
 </head>
 <body data-roles="operator" data-page-title="Guru">
   <main class="content" id="page"></main>
@@ -17,7 +17,7 @@
   <script src="/supabase-config.js"></script>
   <script src="/supabase-client.js"></script>
   <script src="/layout.js?v=6"></script>
-  <script src="/assets/crud.js?v=2"></script>
+  <script src="/assets/crud.js?v=3"></script>
   <script>
     CBT_CRUD.mount({
       el: document.getElementById("page"),
@@ -29,7 +29,10 @@
       defaults: { aktif: true },
       columns: [
         { label: "Nama Guru", value: (r) => r.nama },
-        { label: "NIP / NUPTK", value: (r) => r.nip || "-" },
+        { label: "NUPTK", value: (r) => r.nuptk || "-" },
+        { label: "NIP", value: (r) => r.nip || "-" },
+        { label: "L/P", value: (r) => r.jk || "-" },
+        { label: "Pendidikan", value: (r) => r.pendidikan || "-" },
         {
           label: "Status",
           html: (r) =>
@@ -41,16 +44,37 @@
       fields: [
         { name: "nama", label: "Nama Lengkap (dengan gelar)", required: true, placeholder: "Nani Yuningsih, S.Pd., Gr." },
         {
-          name: "nip",
-          label: "NIP / NUPTK",
+          name: "nuptk",
+          label: "NUPTK",
           inputmode: "numeric",
           placeholder: "Boleh dikosongkan",
-          pattern: /^[0-9 .-]+$/,
-          patternMessage: "NIP / NUPTK hanya boleh berisi angka."
+          pattern: /^\d+$/,
+          patternMessage: "NUPTK hanya boleh berisi angka.",
+          help: "Dipakai sebagai username login guru."
         },
+        {
+          name: "nip",
+          label: "NIP",
+          inputmode: "numeric",
+          placeholder: "Boleh dikosongkan",
+          pattern: /^\d+$/,
+          patternMessage: "NIP hanya boleh berisi angka."
+        },
+        {
+          name: "jk",
+          label: "Jenis Kelamin",
+          type: "select",
+          options: [
+            { value: "L", label: "Laki-laki" },
+            { value: "P", label: "Perempuan" }
+          ]
+        },
+        { name: "tempat_lahir", label: "Tempat Lahir", placeholder: "Sukabumi" },
+        { name: "tgl_lahir", label: "Tanggal Lahir", type: "date" },
+        { name: "pendidikan", label: "Pendidikan Terakhir", placeholder: "Sarjana (S1)" },
         { name: "aktif", label: "Guru masih aktif mengajar", type: "checkbox" }
       ],
-      search: (r) => `${r.nama} ${r.nip || ""}`
+      search: (r) => `${r.nama} ${r.nuptk || ""} ${r.nip || ""}`
     });
   </script>
 </body>

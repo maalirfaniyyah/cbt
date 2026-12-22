@@ -8,7 +8,7 @@
   <link rel="preconnect" href="https://fonts.googleapis.com" />
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
   <link href="https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:wght@400;500;600;700;800&display=swap" rel="stylesheet" />
-  <link rel="stylesheet" href="/assets/app.css?v=2" />
+  <link rel="stylesheet" href="/assets/app.css?v=3" />
   <style>
     .cred-box {
       border: 1px solid var(--border);
@@ -40,6 +40,16 @@
       color: var(--text-muted);
       line-height: 1.5;
     }
+
+    .chip.warn {
+      background: rgba(234, 179, 8, 0.16);
+      color: #a16207;
+      border-color: transparent;
+    }
+
+    body.dark .chip.warn {
+      color: #fde047;
+    }
   </style>
 </head>
 <body data-roles="operator" data-page-title="Akun Guru">
@@ -48,16 +58,17 @@
       <div class="page-card-head">
         <div>
           <h2>Akun Login Guru</h2>
-          <p>Buat akun agar guru bisa login dan menyusun bank soal. Daftar guru diambil dari Data Umum → Guru.</p>
+          <p>Guru login dengan NUPTK (atau NIP bila tidak punya NUPTK). Impor Excel sekaligus mengisi Data Guru.</p>
         </div>
         <div class="toolbar">
-          <input type="search" class="search-input" id="search" placeholder="Cari guru atau email..." aria-label="Cari" />
+          <input type="search" class="search-input" id="search" placeholder="Cari nama, NUPTK, NIP..." aria-label="Cari" />
           <select class="field-input filter-select" id="statusFilter" aria-label="Status akun">
             <option value="">Semua guru</option>
             <option value="ada">Sudah punya akun</option>
             <option value="belum">Belum punya akun</option>
           </select>
           <button type="button" class="btn btn-ghost" id="reloadBtn" title="Muat ulang">↻</button>
+          <button type="button" class="btn btn-ghost" id="importBtn">⬆ Impor Excel</button>
         </div>
       </div>
       <div class="data-table-wrap">
@@ -66,7 +77,7 @@
             <tr>
               <th class="col-no">No</th>
               <th>Nama Guru</th>
-              <th>Email Login</th>
+              <th>Username Login</th>
               <th>Status</th>
               <th>Login Terakhir</th>
               <th class="col-actions">Aksi</th>
@@ -83,13 +94,14 @@
   <script src="/supabase-config.js"></script>
   <script src="/supabase-client.js"></script>
   <script src="/layout.js?v=6"></script>
-  <script src="/assets/crud.js?v=2"></script>
+  <script src="/assets/crud.js?v=3"></script>
   <script>
     (() => {
       if (!window.CBT_LAYOUT?.pageAllowed) return;
       const db = CBT_AUTH.db;
-      const { toast, confirmDialog, createModal, esc } = CBT_CRUD;
+      const { toast, confirmDialog, createModal, friendlyError, esc } = CBT_CRUD;
       const FN = "kelola-akun-guru";
+      const MIN_PW = 6;
 
       const tbody = document.getElementById("body");
       const foot = document.getElementById("foot");
@@ -98,7 +110,11 @@
       const modal = createModal();
       let rows = [];
 
-      // Password awal: 8 karakter, huruf besar/kecil + angka, tanpa karakter yang mirip.
+      const norm = (s) => String(s ?? "").trim().replace(/\s+/g, " ").toUpperCase();
+      const loginOf = (a) => (a ? a.username || a.email : "");
+      const today = () => new Date().toISOString().slice(0, 10);
+
+      // Password acak: 8 karakter huruf besar/kecil + angka, tanpa karakter yang mirip.
       const PW_CHARS = "ABCDEFGHJKMNPQRSTUVWXYZabcdefghjkmnpqrstuvwxyz23456789";
       function generatePassword() {
         const buf = new Uint32Array(8);
@@ -120,20 +136,34 @@
         throw new Error(msg || error.message);
       }
 
-      const fmtTime = (iso) =>
-        iso
-          ? new Date(iso).toLocaleString("id-ID", { dateStyle: "medium", timeStyle: "short" })
-          : "Belum pernah";
+      let xlsxPromise = null;
+      function loadXlsx() {
+        xlsxPromise ||= new Promise((resolve, reject) => {
+          const s = document.createElement("script");
+          s.src = "https://cdn.sheetjs.com/xlsx-0.20.3/package/dist/xlsx.full.min.js";
+          s.onload = () => resolve(window.XLSX);
+          s.onerror = () => {
+            xlsxPromise = null;
+            reject(new Error("Gagal memuat modul Excel. Periksa koneksi internet."));
+          };
+          document.head.appendChild(s);
+        });
+        return xlsxPromise;
+      }
 
+      const fmtTime = (iso) =>
+        iso ? new Date(iso).toLocaleString("id-ID", { dateStyle: "medium", timeStyle: "short" }) : "Belum pernah";
+
+      // ---------------------------------------------------------------- daftar
       async function load() {
         tbody.innerHTML = `<tr><td colspan="6" class="table-state">Memuat data...</td></tr>`;
         foot.textContent = "";
         try {
           const [{ data: guru, error }, fn] = await Promise.all([
-            db.from("guru").select("id, nama, nip, aktif").order("nama"),
+            db.from("guru").select("id, nama, nuptk, nip, aktif").order("nama"),
             callFn({ action: "list" })
           ]);
-          if (error) throw new Error(CBT_CRUD.friendlyError(error, "guru"));
+          if (error) throw new Error(friendlyError(error, "guru"));
           const akunByGuru = new Map(fn.akun.map((a) => [a.guru_id, a]));
           rows = guru.map((g) => ({ ...g, akun: akunByGuru.get(g.id) || null }));
           render();
@@ -148,11 +178,11 @@
         const shown = rows.filter(
           (r) =>
             (!st || (st === "ada") === Boolean(r.akun)) &&
-            (!q || `${r.nama} ${r.akun?.email || ""}`.toLowerCase().includes(q))
+            (!q || `${r.nama} ${r.nuptk || ""} ${r.nip || ""} ${loginOf(r.akun)}`.toLowerCase().includes(q))
         );
 
         if (!rows.length) {
-          tbody.innerHTML = `<tr><td colspan="6" class="table-state">Belum ada data guru. Tambahkan dulu di menu <b>Data Umum → Guru</b>.</td></tr>`;
+          tbody.innerHTML = `<tr><td colspan="6" class="table-state">Belum ada data guru. Klik <b>⬆ Impor Excel</b> atau tambahkan di <b>Data Umum → Guru</b>.</td></tr>`;
         } else if (!shown.length) {
           tbody.innerHTML = `<tr><td colspan="6" class="table-state">Tidak ada guru yang cocok dengan pencarian/filter.</td></tr>`;
         } else {
@@ -171,7 +201,7 @@
               return `<tr>
                 <td class="col-no">${i + 1}</td>
                 <td>${esc(r.nama)}</td>
-                <td>${a ? esc(a.email) : "-"}</td>
+                <td class="mono">${a ? esc(loginOf(a)) : "-"}</td>
                 <td>${status}</td>
                 <td>${a ? esc(fmtTime(a.login_terakhir)) : "-"}</td>
                 <td class="col-actions"><div class="row-actions">${actions}</div></td>
@@ -183,15 +213,19 @@
         foot.textContent = `${rows.length} guru • ${punya} sudah punya akun • ${rows.length - punya} belum`;
       }
 
-      // Tampilkan email + password sekali, untuk disampaikan ke guru.
-      function showCredentials(title, nama, email, password) {
+      // ------------------------------------------------------- akun satu per satu
+      function credText(nama, login, password) {
+        return `Login CBT MA Al-Irfaniyyah\nNama: ${nama}\nAlamat: ${location.origin}\nPilih tab: Guru\nNUPTK/NIP: ${login}\nPassword: ${password}`;
+      }
+
+      function showCredentials(title, nama, login, password) {
         modal.head.textContent = title;
         modal.body.innerHTML = `
           <p>Sampaikan data login ini ke <b>${esc(nama)}</b>:</p>
           <div class="cred-box">
             <span>Alamat</span><b>${esc(location.origin)}</b>
             <span>Tab</span><b>Guru</b>
-            <span>Email</span><b>${esc(email)}</b>
+            <span>NUPTK/NIP</span><b class="mono">${esc(login)}</b>
             <span>Password</span><b class="mono">${esc(password)}</b>
           </div>
           <p class="note">⚠️ Password tidak bisa dilihat lagi setelah jendela ini ditutup. Salin atau catat sekarang.
@@ -200,9 +234,8 @@
           <button type="button" class="btn btn-ghost" data-act="copy">📋 Salin</button>
           <button type="button" class="btn btn-solid" data-act="done">Selesai</button>`;
         modal.foot.querySelector('[data-act="copy"]').onclick = async () => {
-          const text = `Login CBT MA Al-Irfaniyyah\nAlamat: ${location.origin}\nPilih tab: Guru\nEmail: ${email}\nPassword: ${password}`;
           try {
-            await navigator.clipboard.writeText(text);
+            await navigator.clipboard.writeText(credText(nama, login, password));
             toast("Data login disalin. Tempel di WhatsApp untuk guru.");
           } catch (_) {
             toast("Gagal menyalin otomatis. Catat secara manual.", true);
@@ -212,15 +245,16 @@
         modal.open();
       }
 
-      function passwordForm({ title, intro, emailField, saveText, onSave }) {
+      function passwordForm({ title, intro, loginDefault, withLogin, saveText, onSave }) {
         modal.head.textContent = title;
         modal.body.innerHTML = `<form novalidate>
             <p>${intro}</p>
-            ${emailField
+            ${withLogin
               ? `<div class="field">
-                   <label for="fEmail">Email login <span class="req">*</span></label>
-                   <input class="field-input" type="email" id="fEmail" inputmode="email" autocomplete="off" placeholder="nama@gmail.com" />
-                   <small>Pakai email asli guru (misalnya Gmail).</small>
+                   <label for="fLogin">Username login <span class="req">*</span></label>
+                   <input class="field-input mono" id="fLogin" autocomplete="off" value="${esc(loginDefault || "")}"
+                     placeholder="NUPTK, NIP, atau email" />
+                   <small>Otomatis dari NUPTK/NIP di Data Guru. Boleh diganti dengan email.</small>
                  </div>`
               : ""}
             <div class="field">
@@ -229,7 +263,7 @@
                 <input class="field-input mono" id="fPw" autocomplete="off" value="${generatePassword()}" />
                 <button type="button" class="btn btn-ghost" data-act="regen" title="Buat password acak baru">🎲</button>
               </div>
-              <small>Minimal 8 karakter. Sudah dibuatkan acak, boleh diganti.</small>
+              <small>Minimal ${MIN_PW} karakter. Sudah dibuatkan acak, boleh diganti.</small>
             </div>
             <div class="form-error" role="alert"></div>
           </form>`;
@@ -240,14 +274,14 @@
 
         const form = modal.body.querySelector("form");
         const pw = form.querySelector("#fPw");
-        const email = form.querySelector("#fEmail");
+        const loginInput = form.querySelector("#fLogin");
         const errBox = form.querySelector(".form-error");
         const saveBtn = modal.foot.querySelector('[data-act="save"]');
         const showErr = (m) => {
           errBox.textContent = m;
           errBox.classList.toggle("show", Boolean(m));
         };
-        (email || pw).focus();
+        (loginInput || pw).focus();
         form.querySelector('[data-act="regen"]').onclick = () => (pw.value = generatePassword());
         modal.foot.querySelector('[data-act="cancel"]').onclick = modal.close;
         form.onsubmit = (e) => {
@@ -257,14 +291,19 @@
 
         saveBtn.onclick = async () => {
           showErr("");
-          const emailVal = email ? email.value.trim().toLowerCase() : null;
+          const login = loginInput ? loginInput.value.trim().toLowerCase() : null;
           const pwVal = pw.value.trim();
-          if (email && !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(emailVal)) return showErr("Format email tidak valid.");
-          if (pwVal.length < 8) return showErr("Password minimal 8 karakter.");
+          if (loginInput) {
+            if (!login) return showErr("Username login wajib diisi.");
+            if (login.includes("@") ? !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(login) : !/^[a-z0-9._-]{3,40}$/.test(login)) {
+              return showErr("Isi NUPTK/NIP (angka) atau email yang valid.");
+            }
+          }
+          if (pwVal.length < MIN_PW) return showErr(`Password minimal ${MIN_PW} karakter.`);
           saveBtn.disabled = true;
           saveBtn.textContent = "Memproses...";
           try {
-            await onSave(emailVal, pwVal);
+            await onSave(login, pwVal);
           } catch (err) {
             showErr(err.message);
             saveBtn.disabled = false;
@@ -273,15 +312,18 @@
         };
       }
 
+      const loginPayload = (login) => (login.includes("@") ? { email: login } : { username: login });
+
       function createAccount(row) {
         passwordForm({
           title: "Buat akun guru",
           intro: `Akun login untuk <b>${esc(row.nama)}</b>.`,
-          emailField: true,
+          withLogin: true,
+          loginDefault: row.nuptk || row.nip || "",
           saveText: "Buat Akun",
-          onSave: async (email, password) => {
-            await callFn({ action: "create", guru_id: row.id, email, password });
-            showCredentials("Akun berhasil dibuat", row.nama, email, password);
+          onSave: async (login, password) => {
+            await callFn({ action: "create", guru_id: row.id, password, ...loginPayload(login) });
+            showCredentials("Akun berhasil dibuat", row.nama, login, password);
             load();
           }
         });
@@ -290,12 +332,12 @@
       function resetPassword(row) {
         passwordForm({
           title: "Reset password",
-          intro: `Password baru untuk <b>${esc(row.nama)}</b> (${esc(row.akun.email)}). Password lama tidak berlaku lagi.`,
-          emailField: false,
+          intro: `Password baru untuk <b>${esc(row.nama)}</b> (<span class="mono">${esc(loginOf(row.akun))}</span>). Password lama tidak berlaku lagi.`,
+          withLogin: false,
           saveText: "Simpan Password",
           onSave: async (_, password) => {
             await callFn({ action: "reset_password", user_id: row.akun.user_id, password });
-            showCredentials("Password berhasil diganti", row.nama, row.akun.email, password);
+            showCredentials("Password berhasil diganti", row.nama, loginOf(row.akun), password);
           }
         });
       }
@@ -303,7 +345,7 @@
       async function deleteAccount(row) {
         const ok = await confirmDialog({
           title: "Hapus akun login?",
-          message: `Akun <b>${esc(row.akun.email)}</b> milik <b>${esc(row.nama)}</b> akan dihapus. Guru tidak bisa login lagi.
+          message: `Akun <b>${esc(loginOf(row.akun))}</b> milik <b>${esc(row.nama)}</b> akan dihapus. Guru tidak bisa login lagi.
             <br><br>Data guru dan bank soal buatannya <b>tetap ada</b>, dan akun bisa dibuat ulang kapan saja.`,
           okText: "Hapus Akun"
         });
@@ -317,6 +359,391 @@
         }
       }
 
+      // ------------------------------------------------------------ impor Excel
+      const TEMPLATE_HEAD = ["No", "NUPTK", "NIP", "NAMA", "JENIS KELAMIN", "Tempat Lahir", "Tgl Lahir (dd-mm-yyyy)", "Pendidikan Terakhir", "Password"];
+
+      function headerKey(h) {
+        const k = String(h).toLowerCase().replace(/[^a-z]/g, "");
+        if (k === "nuptk") return "nuptk";
+        if (k === "nip") return "nip";
+        if (["nama", "namaguru", "namalengkap"].includes(k)) return "nama";
+        if (["jeniskelamin", "jk", "lp"].includes(k)) return "jk";
+        if (k === "tempatlahir") return "tempat";
+        if (k.startsWith("tgllahir") || k.startsWith("tanggallahir")) return "tgl";
+        if (k.startsWith("pendidikan")) return "pendidikan";
+        if (k === "password") return "password";
+        return null;
+      }
+
+      function cleanId(v, label, errors) {
+        let s = String(v ?? "").trim();
+        if (s === "" || s === "-") return null;
+        if (/e\+/i.test(s)) {
+          errors.push(`${label} terbaca sebagai angka (${s}). Ubah kolom ${label} di Excel menjadi Teks lalu ketik ulang`);
+          return null;
+        }
+        s = s.replace(/[\s'.-]/g, "");
+        if (!/^\d+$/.test(s)) {
+          errors.push(`${label} harus berupa angka`);
+          return null;
+        }
+        return s;
+      }
+
+      function parseJk(v) {
+        const s = norm(v);
+        if (["L", "LAKI-LAKI", "LAKI LAKI", "LAKI", "PRIA"].includes(s)) return "L";
+        if (["P", "PEREMPUAN", "WANITA"].includes(s)) return "P";
+        return null;
+      }
+
+      const pad = (n) => String(n).padStart(2, "0");
+      function parseDate(raw, text, errors) {
+        if (raw instanceof Date && !isNaN(raw)) return `${raw.getFullYear()}-${pad(raw.getMonth() + 1)}-${pad(raw.getDate())}`;
+        const s = String(text ?? "").trim();
+        if (!s || s === "-") return null;
+        let d, m, y;
+        let r = s.match(/^(\d{1,2})[-/.](\d{1,2})[-/.](\d{4})$/);
+        if (r) [, d, m, y] = r;
+        else if ((r = s.match(/^(\d{4})-(\d{1,2})-(\d{1,2})$/))) [, y, m, d] = r;
+        else {
+          errors.push(`Tanggal lahir "${s}" tidak dikenal (pakai dd-mm-yyyy)`);
+          return null;
+        }
+        const dt = new Date(Number(y), Number(m) - 1, Number(d));
+        if (dt.getMonth() !== Number(m) - 1 || dt.getDate() !== Number(d)) {
+          errors.push(`Tanggal lahir "${s}" tidak valid`);
+          return null;
+        }
+        return `${y}-${pad(m)}-${pad(d)}`;
+      }
+
+      // Cari guru yang sudah ada: NUPTK → NIP → kolom NIP lama berisi NUPTK → nama (bila unik).
+      function findExisting(r) {
+        return (
+          (r.nuptk && rows.find((g) => g.nuptk === r.nuptk)) ||
+          (r.nip && rows.find((g) => g.nip === r.nip)) ||
+          (r.nuptk && rows.find((g) => !g.nuptk && g.nip === r.nuptk)) ||
+          (() => {
+            const same = rows.filter((g) => norm(g.nama) === norm(r.nama) && !g.nuptk);
+            return same.length === 1 ? same[0] : null;
+          })()
+        );
+      }
+
+      async function analyse(file) {
+        const XLSX = await loadXlsx();
+        const buf = await file.arrayBuffer();
+        const wb = XLSX.read(buf, { cellDates: true });
+        const ws = wb.Sheets[wb.SheetNames[0]];
+        const text = XLSX.utils.sheet_to_json(ws, { header: 1, raw: false, defval: "" });
+        const raw = XLSX.utils.sheet_to_json(ws, { header: 1, raw: true, defval: "" });
+
+        const headIdx = text.findIndex((row) => row.some((c) => headerKey(c) === "nama"));
+        if (headIdx < 0) throw new Error("Kolom 'NAMA' tidak ditemukan. Gunakan template impor guru.");
+        const cols = text[headIdx].map(headerKey);
+        const col = (key) => cols.indexOf(key);
+
+        const seen = { nuptk: new Set(), nip: new Set(), login: new Set() };
+        const out = [];
+
+        text.slice(headIdx + 1).forEach((row, i) => {
+          if (row.every((c) => String(c).trim() === "")) return;
+          const rawRow = raw[headIdx + 1 + i] || [];
+          const get = (k) => (col(k) < 0 ? "" : String(row[col(k)] ?? "").trim());
+          const errors = [];
+
+          const nama = get("nama").replace(/\s+/g, " ");
+          if (!nama) errors.push("Nama kosong");
+          const jkRaw = get("jk");
+          const jk = jkRaw ? parseJk(jkRaw) : null;
+          if (jkRaw && !jk) errors.push(`Jenis kelamin "${jkRaw}" tidak dikenal (isi L/P)`);
+
+          const nuptk = cleanId(get("nuptk"), "NUPTK", errors);
+          const nip = cleanId(get("nip"), "NIP", errors);
+          if (nuptk && seen.nuptk.has(nuptk)) errors.push("NUPTK ganda di file");
+          if (nip && seen.nip.has(nip)) errors.push("NIP ganda di file");
+          nuptk && seen.nuptk.add(nuptk);
+          nip && seen.nip.add(nip);
+
+          const tgl = parseDate(rawRow[col("tgl")], get("tgl"), errors);
+          const login = (nuptk || nip || "").toLowerCase() || null;
+          if (login && seen.login.has(login)) errors.push(`Username ${login} ganda di file`);
+          login && seen.login.add(login);
+
+          const existing = nama ? findExisting({ nuptk, nip, nama }) : null;
+          const needAccount = Boolean(login) && !existing?.akun;
+          const password = get("password");
+          if (needAccount && password && password.length < MIN_PW) errors.push(`Password minimal ${MIN_PW} karakter`);
+
+          let status = "err";
+          if (!errors.length) {
+            if (!login) status = "noacc";
+            else if (existing?.akun) status = "hasacc";
+            else status = existing ? "upd" : "new";
+          }
+
+          out.push({
+            line: headIdx + i + 2,
+            nama, jk, nuptk, nip, login, tgl,
+            tempat: get("tempat") || null,
+            pendidikan: get("pendidikan") || null,
+            password: needAccount ? password || generatePassword() : null,
+            pwGenerated: needAccount && !password,
+            existing, errors, status
+          });
+        });
+        return out;
+      }
+
+      const STATUS = {
+        new: ["ok", "Guru baru + akun"],
+        upd: ["upd", "Perbarui data + buat akun"],
+        hasacc: ["upd", "Perbarui data (akun sudah ada)"],
+        noacc: ["warn", "Simpan data, tanpa akun (NUPTK & NIP kosong)"],
+        err: ["err", "Salah (dilewati)"]
+      };
+
+      async function downloadTemplate() {
+        try {
+          const XLSX = await loadXlsx();
+          const ws = XLSX.utils.aoa_to_sheet([
+            TEMPLATE_HEAD,
+            [1, "5547766667110022", "320229150288000300", "CONTOH NAMA GURU, S.Pd", "L", "Sukabumi", "15-02-1988", "Sarjana (S1)", ""]
+          ]);
+          ws["!cols"] = [{ wch: 4 }, { wch: 19 }, { wch: 21 }, { wch: 32 }, { wch: 14 }, { wch: 14 }, { wch: 20 }, { wch: 20 }, { wch: 14 }];
+          const wb = XLSX.utils.book_new();
+          XLSX.utils.book_append_sheet(wb, ws, "Guru");
+          XLSX.utils.book_append_sheet(
+            wb,
+            XLSX.utils.aoa_to_sheet([
+              ["Petunjuk pengisian"],
+              ["1. NUPTK dan NIP ketik sebagai TEKS (format sel Text) agar angka tidak dibulatkan Excel."],
+              ["2. NUPTK dipakai sebagai username login. Bila NUPTK kosong, NIP yang dipakai. Isi '-' bila tidak ada."],
+              ["3. Jenis kelamin: L atau P. Tanggal lahir: dd-mm-yyyy (contoh 15-02-1988)."],
+              ["4. Password minimal 6 karakter. Kosongkan agar dibuatkan password acak."],
+              ["5. Guru yang sudah ada (NUPTK/NIP sama) akan diperbarui datanya, password akunnya tidak diubah."]
+            ]),
+            "Petunjuk"
+          );
+          XLSX.writeFile(wb, "template-impor-guru.xlsx");
+        } catch (err) {
+          toast(err.message, true);
+        }
+      }
+
+      async function downloadAccounts(results) {
+        const XLSX = await loadXlsx();
+        const ws = XLSX.utils.json_to_sheet(
+          results.map((r) => ({
+            Nama: r.nama,
+            "Username (NUPTK/NIP)": r.login,
+            Password: r.password,
+            "Alamat Login": location.origin,
+            Keterangan: "Pilih tab Guru saat login"
+          }))
+        );
+        ws["!cols"] = [{ wch: 34 }, { wch: 22 }, { wch: 14 }, { wch: 34 }, { wch: 26 }];
+        const wb = XLSX.utils.book_new();
+        XLSX.utils.book_append_sheet(wb, ws, "Akun Guru");
+        XLSX.writeFile(wb, `akun-guru-${today()}.xlsx`);
+      }
+
+      function openImport() {
+        const im = createModal();
+        im.el.querySelector(".modal").classList.add("modal-wide");
+        im.head.textContent = "Impor Guru & Akun dari Excel";
+        im.body.innerHTML = `
+          <ol class="import-steps">
+            <li><a href="#" data-act="tpl">Unduh template Excel</a> (kolom: No, NUPTK, NIP, NAMA, JENIS KELAMIN, Tempat Lahir, Tgl Lahir, Pendidikan Terakhir, Password).</li>
+            <li>Pilih file di bawah. Data dicek dulu sebelum disimpan.</li>
+            <li>Setelah disimpan, unduh daftar username &amp; password untuk dibagikan ke guru.</li>
+          </ol>
+          <label class="file-drop">
+            <input type="file" accept=".xlsx,.xls,.csv" />
+            <span data-label>📄 Klik untuk memilih file Excel (.xlsx), atau seret file ke sini</span>
+          </label>
+          <div data-result></div>`;
+        im.foot.innerHTML = `
+          <button type="button" class="btn btn-ghost" data-act="close">Tutup</button>
+          <button type="button" class="btn btn-solid" data-act="save" disabled>Simpan</button>`;
+        im.open();
+
+        const input = im.body.querySelector("input[type=file]");
+        const drop = im.body.querySelector(".file-drop");
+        const result = im.body.querySelector("[data-result]");
+        const saveBtn = im.foot.querySelector('[data-act="save"]');
+        const closeBtn = im.foot.querySelector('[data-act="close"]');
+        let parsed = [];
+
+        im.body.querySelector('[data-act="tpl"]').onclick = (e) => {
+          e.preventDefault();
+          downloadTemplate();
+        };
+        closeBtn.onclick = () => {
+          im.close();
+          setTimeout(() => im.el.remove(), 300);
+        };
+        ["dragover", "dragenter"].forEach((ev) =>
+          drop.addEventListener(ev, (e) => {
+            e.preventDefault();
+            drop.classList.add("drag");
+          })
+        );
+        ["dragleave", "drop"].forEach((ev) => drop.addEventListener(ev, () => drop.classList.remove("drag")));
+        drop.addEventListener("drop", (e) => {
+          e.preventDefault();
+          if (e.dataTransfer.files[0]) handleFile(e.dataTransfer.files[0]);
+        });
+        input.onchange = () => input.files[0] && handleFile(input.files[0]);
+
+        async function handleFile(file) {
+          drop.querySelector("[data-label]").textContent = `📄 ${file.name}`;
+          result.innerHTML = `<div class="table-state">Membaca file...</div>`;
+          saveBtn.disabled = true;
+          try {
+            parsed = await analyse(file);
+          } catch (err) {
+            result.innerHTML = `<div class="form-error show">${esc(err.message)}</div>`;
+            return;
+          }
+          const n = (s) => parsed.filter((r) => r.status === s).length;
+          const valid = parsed.length - n("err");
+          const accounts = n("new") + n("upd");
+          const order = { err: 0, noacc: 1, new: 2, upd: 3, hasacc: 4 };
+          const sorted = [...parsed].sort((a, b) => order[a.status] - order[b.status] || a.line - b.line);
+
+          result.innerHTML = parsed.length
+            ? `<div class="chips">
+                 <span class="chip">${parsed.length} baris</span>
+                 <span class="chip ok">${accounts} akun baru dibuat</span>
+                 <span class="chip upd">${n("upd") + n("hasacc")} guru lama diperbarui</span>
+                 ${n("noacc") ? `<span class="chip warn">${n("noacc")} tanpa akun</span>` : ""}
+                 <span class="chip err">${n("err")} salah (dilewati)</span>
+               </div>
+               <div class="preview-wrap" style="margin-top:12px">
+                 <table class="data-table">
+                   <thead><tr><th>Baris</th><th>Status</th><th>Nama</th><th>Username</th><th>NIP</th><th>L/P</th><th>Tgl Lahir</th><th>Keterangan</th></tr></thead>
+                   <tbody>${sorted
+                     .map((r) => {
+                       const [cls, label] = STATUS[r.status];
+                       const ket = r.errors.length
+                         ? r.errors.join("; ")
+                         : [r.existing ? `Cocok dengan data lama: ${r.existing.nama}` : "", r.pwGenerated ? "Password dibuat acak" : ""]
+                             .filter(Boolean)
+                             .join(" • ");
+                       return `<tr class="${r.status === "err" ? "row-err" : ""}">
+                         <td>${r.line}</td>
+                         <td><span class="chip ${cls}">${label}</span></td>
+                         <td>${esc(r.nama)}</td>
+                         <td class="mono">${esc(r.login || "-")}</td>
+                         <td class="mono">${esc(r.nip || "-")}</td>
+                         <td>${esc(r.jk || "-")}</td>
+                         <td>${esc(r.tgl ? r.tgl.split("-").reverse().join("-") : "-")}</td>
+                         <td class="msg">${esc(ket)}</td>
+                       </tr>`;
+                     })
+                     .join("")}</tbody>
+                 </table>
+               </div>`
+            : `<div class="form-error show">File tidak berisi data guru.</div>`;
+
+          saveBtn.disabled = !valid;
+          saveBtn.textContent = valid ? `Simpan ${valid} guru` : "Simpan";
+        }
+
+        saveBtn.onclick = async () => {
+          const todo = parsed.filter((r) => r.status !== "err");
+          const created = [];
+          const failures = [];
+          let done = 0;
+
+          saveBtn.disabled = true;
+          closeBtn.disabled = true;
+          result.innerHTML = `<div class="progress"><div></div></div>
+            <small data-progress>Menyimpan 0 dari ${todo.length}...</small>`;
+          const bar = result.querySelector(".progress > div");
+          const txt = result.querySelector("[data-progress]");
+
+          async function saveOne(r) {
+            const data = {
+              nama: r.nama,
+              nuptk: r.nuptk,
+              nip: r.nip,
+              jk: r.jk,
+              tempat_lahir: r.tempat,
+              tgl_lahir: r.tgl,
+              pendidikan: r.pendidikan
+            };
+            let guruId = r.existing?.id;
+            if (guruId) {
+              const { error } = await db.from("guru").update(data).eq("id", guruId);
+              if (error) throw new Error(friendlyError(error, "guru"));
+            } else {
+              const { data: ins, error } = await db.from("guru").insert({ ...data, aktif: true }).select("id").single();
+              if (error) throw new Error(friendlyError(error, "guru"));
+              guruId = ins.id;
+            }
+            if (r.status === "new" || r.status === "upd") {
+              await callFn({ action: "create", guru_id: guruId, username: r.login, password: r.password });
+              created.push(r);
+            }
+          }
+
+          for (let i = 0; i < todo.length; i += 3) {
+            await Promise.all(
+              todo.slice(i, i + 3).map(async (r) => {
+                try {
+                  await saveOne(r);
+                } catch (err) {
+                  failures.push({ r, msg: err.message });
+                }
+                done += 1;
+                bar.style.width = `${Math.round((done / todo.length) * 100)}%`;
+                txt.textContent = `Menyimpan ${done} dari ${todo.length}...`;
+              })
+            );
+          }
+
+          closeBtn.disabled = false;
+          saveBtn.textContent = "Selesai";
+          created.sort((a, b) => a.nama.localeCompare(b.nama));
+          result.innerHTML = `
+            <div class="chips">
+              <span class="chip ok">${todo.length - failures.length} guru tersimpan</span>
+              <span class="chip ok">${created.length} akun dibuat</span>
+              ${failures.length ? `<span class="chip err">${failures.length} gagal</span>` : ""}
+            </div>
+            ${failures.length
+              ? `<div class="form-error show" style="margin-top:12px">${failures
+                  .map((f) => `Baris ${f.r.line} (${esc(f.r.nama)}): ${esc(f.msg)}`)
+                  .join("<br>")}</div>`
+              : ""}
+            ${created.length
+              ? `<p class="note" style="margin-top:12px">⚠️ Unduh daftar akun sekarang. Password tidak bisa dilihat lagi setelah jendela ini ditutup.</p>
+                 <div class="preview-wrap" style="margin-top:8px">
+                   <table class="data-table">
+                     <thead><tr><th>Nama</th><th>Username (NUPTK/NIP)</th><th>Password</th></tr></thead>
+                     <tbody>${created
+                       .map((r) => `<tr><td>${esc(r.nama)}</td><td class="mono">${esc(r.login)}</td><td class="mono">${esc(r.password)}</td></tr>`)
+                       .join("")}</tbody>
+                   </table>
+                 </div>`
+              : ""}`;
+          if (created.length) {
+            saveBtn.disabled = false;
+            saveBtn.textContent = "⬇ Unduh Daftar Akun (Excel)";
+            saveBtn.onclick = () => downloadAccounts(created);
+          }
+          toast(
+            failures.length ? `Impor selesai, ${failures.length} gagal. Lihat rincian.` : `Impor selesai: ${created.length} akun dibuat.`,
+            Boolean(failures.length)
+          );
+          load();
+        };
+      }
+
+      // --------------------------------------------------------------- events
       tbody.addEventListener("click", (e) => {
         const b = e.target.closest("button");
         if (!b || b.disabled) return;
@@ -329,6 +756,7 @@
       search.addEventListener("input", render);
       statusFilter.addEventListener("change", render);
       document.getElementById("reloadBtn").onclick = load;
+      document.getElementById("importBtn").onclick = openImport;
 
       load();
     })();

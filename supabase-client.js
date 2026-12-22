@@ -51,14 +51,23 @@
     sessionStorage.removeItem(IDENTITY_KEY);
   }
 
+  // Guru boleh login dengan username (NUPTK/NIP). Disimpan di Supabase Auth
+  // sebagai email internal — harus sama dengan Edge Function kelola-akun-guru.
+  const USERNAME_DOMAIN = "guru.acbt.local";
+  const toLoginEmail = (id) => {
+    const v = String(id).trim().toLowerCase();
+    return v.includes("@") ? v : `${v}@${USERNAME_DOMAIN}`;
+  };
+
   // Login operator/guru: cek password di Supabase Auth, lalu cek peran di tabel profil.
-  async function login(email, password, expectedRole, remember) {
+  async function login(identifier, password, expectedRole, remember) {
     localStorage.setItem(REMEMBER_KEY, remember ? "1" : "0");
 
-    const { data, error } = await db.auth.signInWithPassword({ email, password });
+    const { data, error } = await db.auth.signInWithPassword({ email: toLoginEmail(identifier), password });
     if (error) {
+      const who = expectedRole === "guru" ? "NUPTK/NIP/email" : "Email";
       const msg = /invalid login credentials/i.test(error.message)
-        ? "Email atau password salah."
+        ? `${who} atau password salah.`
         : `Gagal login: ${error.message}`;
       return { ok: false, message: msg };
     }
@@ -80,7 +89,12 @@
       return { ok: false, message: `Akun ini terdaftar sebagai ${label}. Pilih tab ${label} untuk masuk.` };
     }
 
-    const identity = { role: profil.peran, nama: profil.nama, email: data.user.email };
+    const email = data.user.email || "";
+    const identity = {
+      role: profil.peran,
+      nama: profil.nama,
+      email: email.endsWith(`@${USERNAME_DOMAIN}`) ? email.split("@")[0] : email
+    };
     saveIdentity(identity);
     return { ok: true, identity };
   }

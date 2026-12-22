@@ -1,0 +1,130 @@
+<!DOCTYPE html>
+<html lang="id">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
+  <meta name="theme-color" content="#0f766e" id="themeColorMeta" />
+  <title>Profile — CBT MA Al-Irfaniyyah</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:wght@400;500;600;700;800&display=swap" rel="stylesheet" />
+  <link rel="stylesheet" href="/assets/app.css?v=4" />
+</head>
+<body data-roles="guru,operator" data-page-title="Profile">
+  <main class="content">
+    <section class="page-card">
+      <div class="page-card-head">
+        <div>
+          <h2>Profil Saya</h2>
+          <p>Data diri dikelola operator. Foto dan password bisa kamu ganti sendiri.</p>
+        </div>
+      </div>
+      <div id="profile" style="padding: 4px 2px"><div class="table-state">Memuat profil...</div></div>
+    </section>
+
+    <section class="page-card" style="margin-top: 18px">
+      <div class="page-card-head">
+        <div>
+          <h2>Ganti Password</h2>
+          <p>Minimal 6 karakter. Setelah diganti, pakai password baru saat login berikutnya.</p>
+        </div>
+      </div>
+      <form id="pwForm" novalidate style="display: flex; flex-direction: column; gap: 14px; max-width: 420px">
+        <div class="field">
+          <label for="pw1">Password baru</label>
+          <input class="field-input" id="pw1" type="password" autocomplete="new-password" />
+        </div>
+        <div class="field">
+          <label for="pw2">Ulangi password baru</label>
+          <input class="field-input" id="pw2" type="password" autocomplete="new-password" />
+        </div>
+        <div class="form-error" role="alert"></div>
+        <div><button type="submit" class="btn btn-solid">Simpan Password</button></div>
+      </form>
+    </section>
+  </main>
+
+  <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
+  <script src="/supabase-config.js"></script>
+  <script src="/supabase-client.js"></script>
+  <script src="/layout.js?v=6"></script>
+  <script src="/assets/crud.js?v=4"></script>
+  <script src="/assets/foto.js?v=1"></script>
+  <script>
+    (() => {
+      if (!window.CBT_LAYOUT?.pageAllowed) return;
+      const db = CBT_AUTH.db;
+      const { toast, esc, friendlyError } = CBT_CRUD;
+      const box = document.getElementById("profile");
+      const role = CBT_LAYOUT.role;
+      const ident = CBT_AUTH.readIdentity() || {};
+      const fmtDate = (d) => (d ? d.split("-").reverse().join("-") : "-");
+
+      async function load() {
+        try {
+          const { data: u } = await db.auth.getUser();
+          const { data: profil, error } = await db.from("profil").select("nama, guru_id").eq("id", u.user.id).maybeSingle();
+          if (error) throw new Error(friendlyError(error, "profil"));
+
+          if (role !== "guru" || !profil?.guru_id) {
+            box.innerHTML = `<div class="profile-grid">
+              <span>Nama</span><b>${esc(profil?.nama || ident.nama || "-")}</b>
+              <span>Login</span><b class="mono">${esc(ident.email || "-")}</b>
+              <span>Peran</span><b>${role === "operator" ? "Operator" : "Guru"}</b>
+            </div>`;
+            return;
+          }
+
+          const { data: g, error: gErr } = await db.from("guru").select("*").eq("id", profil.guru_id).maybeSingle();
+          if (gErr || !g) throw new Error(gErr ? friendlyError(gErr, "guru") : "Data guru tidak ditemukan.");
+          box.innerHTML = `<div class="profile-card">
+              <div style="display:flex;flex-direction:column;gap:8px;align-items:center">
+                ${CBT_FOTO.avatarHtml(g, "avatar-lg")}
+                <button type="button" class="btn btn-ghost btn-sm" id="fotoBtn">📷 Ganti Foto</button>
+              </div>
+              <div class="profile-grid">
+                <span>Nama</span><b>${esc(g.nama)}</b>
+                <span>Username login</span><b class="mono">${esc(ident.email || "-")}</b>
+                <span>NUPTK</span><b class="mono">${esc(g.nuptk || "-")}</b>
+                <span>NIP</span><b class="mono">${esc(g.nip || "-")}</b>
+                <span>Jenis kelamin</span><b>${g.jk === "L" ? "Laki-laki" : g.jk === "P" ? "Perempuan" : "-"}</b>
+                <span>Tempat, tgl lahir</span><b>${esc(g.tempat_lahir || "-")}, ${esc(fmtDate(g.tgl_lahir))}</b>
+                <span>Pendidikan</span><b>${esc(g.pendidikan || "-")}</b>
+              </div>
+            </div>
+            <p class="note" style="margin-top:14px">Ada data yang salah? Hubungi operator untuk memperbaikinya.</p>`;
+          CBT_FOTO.fill(box);
+          document.getElementById("fotoBtn").onclick = () => CBT_FOTO.openEditor(g, { self: true, onDone: load });
+        } catch (err) {
+          box.innerHTML = `<div class="table-state">${esc(err.message)}</div>`;
+        }
+      }
+
+      const form = document.getElementById("pwForm");
+      const err = form.querySelector(".form-error");
+      form.onsubmit = async (e) => {
+        e.preventDefault();
+        const p1 = form.pw1.value;
+        const show = (t) => {
+          err.textContent = t;
+          err.classList.toggle("show", Boolean(t));
+        };
+        show("");
+        if (p1.length < 6) return show("Password minimal 6 karakter.");
+        if (p1 !== form.pw2.value) return show("Kedua password tidak sama.");
+        const btn = form.querySelector("button");
+        btn.disabled = true;
+        const { error } = await db.auth.updateUser({ password: p1 });
+        btn.disabled = false;
+        if (error) {
+          return show(/different from the old/i.test(error.message) ? "Password baru sama dengan password lama." : `Gagal: ${error.message}`);
+        }
+        form.reset();
+        toast("Password berhasil diganti.");
+      };
+
+      load();
+    })();
+  </script>
+</body>
+</html>

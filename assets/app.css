@@ -1101,3 +1101,121 @@ body.dark .chip.upd { color: #93c5fd; }
   overflow-y: auto;
   min-height: 0;
 }
+/* ---------- Foto guru ---------- */
+.avatar {
+  --size: 40px;
+  width: var(--size);
+  height: calc(var(--size) * 4 / 3);
+  border-radius: 8px;
+  background: var(--surface-soft) center / cover no-repeat;
+  border: 1px solid var(--border);
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  font-weight: 700;
+  font-size: calc(var(--size) * 0.32);
+  color: var(--text-muted);
+  flex: 0 0 auto;
+  overflow: hidden;
+}
+
+.avatar.has-foto {
+  color: transparent;
+}
+
+.avatar-lg {
+  --size: 150px;
+  border-radius: 14px;
+}
+
+.foto-edit {
+  display: flex;
+  gap: 18px;
+  align-items: center;
+  flex-wrap: wrap;
+}
+
+.foto-edit .foto-buttons {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  min-width: 160px;
+}
+
+.foto-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(118px, 1fr));
+  gap: 10px;
+  margin-top: 12px;
+  max-height: 46vh;
+  overflow-y: auto;
+  padding: 2px;
+}
+
+.foto-card {
+  border: 1px solid var(--border);
+  border-radius: 12px;
+  padding: 8px;
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  font-size: 0.75rem;
+  background: var(--surface);
+}
+
+.foto-card img {
+  width: 100%;
+  aspect-ratio: 3 / 4;
+  object-fit: cover;
+  border-radius: 8px;
+  background: var(--surface-soft);
+}
+
+.foto-card b {
+  font-size: 0.78rem;
+  line-height: 1.3;
+  word-break: break-word;
+}
+
+.foto-card small {
+  color: var(--text-muted);
+  word-break: break-all;
+}
+
+.foto-card.bad {
+  border-color: rgba(220, 38, 38, 0.5);
+  background: rgba(220, 38, 38, 0.05);
+}
+
+.foto-card.bad b {
+  color: #dc2626;
+}
+
+.profile-card {
+  display: flex;
+  gap: 24px;
+  flex-wrap: wrap;
+  align-items: flex-start;
+}
+
+.profile-grid {
+  display: grid;
+  grid-template-columns: auto 1fr;
+  gap: 8px 18px;
+  font-size: 0.92rem;
+  flex: 1;
+  min-width: 240px;
+}
+
+.profile-grid span {
+  color: var(--text-muted);
+}
+
+.badge-danger {
+  background: rgba(220, 38, 38, 0.12);
+  color: #b91c1c;
+}
+
+body.dark .badge-danger {
+  color: #fca5a5;
+}

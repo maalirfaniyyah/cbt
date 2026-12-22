@@ -8,7 +8,7 @@
   <link rel="preconnect" href="https://fonts.googleapis.com" />
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
   <link href="https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:wght@400;500;600;700;800&display=swap" rel="stylesheet" />
-  <link rel="stylesheet" href="/assets/app.css?v=3" />
+  <link rel="stylesheet" href="/assets/app.css?v=4" />
 </head>
 <body data-roles="operator" data-page-title="Guru">
   <main class="content" id="page"></main>
@@ -17,17 +17,157 @@
   <script src="/supabase-config.js"></script>
   <script src="/supabase-client.js"></script>
   <script src="/layout.js?v=6"></script>
-  <script src="/assets/crud.js?v=3"></script>
+  <script src="/assets/crud.js?v=4"></script>
+  <script src="/assets/foto.js?v=1"></script>
+  <script src="/assets/impor-guru.js?v=1"></script>
   <script>
+    const { createModal, toast, esc } = CBT_CRUD;
+
+    // ---- Foto massal: nama file = NUPTK atau NIP (contoh 5547766667110022.jpg)
+    function openBulkFoto(api) {
+      const rows = api.getRows();
+      const m = createModal();
+      m.el.querySelector(".modal").classList.add("modal-wide");
+      m.head.textContent = "Upload Foto Guru Massal";
+      m.body.innerHTML = `
+        <ol class="import-steps">
+          <li>Beri nama setiap file foto dengan <b>NUPTK</b> guru (atau <b>NIP</b> bila tidak punya NUPTK), contoh <span class="mono">5547766667110022.jpg</span>.</li>
+          <li>Pilih semua foto sekaligus. Foto dicocokkan otomatis, dipotong 3×4, dan dikecilkan.</li>
+          <li>Cek hasil pencocokan, lalu klik <b>Simpan</b>. Foto lama guru akan diganti.</li>
+        </ol>
+        <label class="file-drop">
+          <input type="file" accept="image/*" multiple />
+          <span data-label>🖼️ Klik untuk memilih foto (boleh banyak), atau seret ke sini</span>
+        </label>
+        <div data-result></div>`;
+      m.foot.innerHTML = `
+        <button type="button" class="btn btn-ghost" data-act="close">Tutup</button>
+        <button type="button" class="btn btn-solid" data-act="save" disabled>Simpan</button>`;
+      m.open();
+
+      const drop = m.body.querySelector(".file-drop");
+      const input = drop.querySelector("input");
+      const result = m.body.querySelector("[data-result]");
+      const saveBtn = m.foot.querySelector('[data-act="save"]');
+      const closeBtn = m.foot.querySelector('[data-act="close"]');
+      let items = [];
+      const urls = [];
+      const dispose = () => {
+        m.close();
+        urls.forEach((u) => URL.revokeObjectURL(u));
+        setTimeout(() => m.el.remove(), 300);
+      };
+      closeBtn.onclick = dispose;
+      ["dragover", "dragenter"].forEach((ev) =>
+        drop.addEventListener(ev, (e) => {
+          e.preventDefault();
+          drop.classList.add("drag");
+        })
+      );
+      ["dragleave", "drop"].forEach((ev) => drop.addEventListener(ev, () => drop.classList.remove("drag")));
+      drop.addEventListener("drop", (e) => {
+        e.preventDefault();
+        handle([...e.dataTransfer.files]);
+      });
+      input.onchange = () => handle([...input.files]);
+
+      async function handle(files) {
+        files = files.filter((f) => /^image\//.test(f.type) || /\.(jpe?g|png|webp|heic)$/i.test(f.name));
+        if (!files.length) return;
+        saveBtn.disabled = true;
+        drop.querySelector("[data-label]").textContent = `🖼️ ${files.length} foto dipilih`;
+        result.innerHTML = `<div class="table-state">Memproses foto...</div>`;
+
+        const used = new Map();
+        items = [];
+        for (const file of files) {
+          const id = (file.name.replace(/\.[^.]+$/, "").match(/\d{5,}/) || [""])[0];
+          const guru = id ? rows.find((g) => g.nuptk === id) || rows.find((g) => g.nip === id) : null;
+          const it = { file, id, guru, blob: null, error: "" };
+          if (!id) it.error = "Nama file bukan NUPTK/NIP";
+          else if (!guru) it.error = "NUPTK/NIP tidak ditemukan";
+          else if (used.has(guru.id)) it.error = `Ganda dengan ${used.get(guru.id)}`;
+          else used.set(guru.id, file.name);
+          if (!it.error) {
+            try {
+              it.blob = await CBT_FOTO.compress(file);
+            } catch (ex) {
+              it.error = ex.message;
+            }
+          }
+          it.url = URL.createObjectURL(it.blob || file);
+          urls.push(it.url);
+          items.push(it);
+        }
+        items.sort((a, b) => Boolean(b.error) - Boolean(a.error) || (a.guru?.nama || "").localeCompare(b.guru?.nama || ""));
+        const ok = items.filter((i) => !i.error);
+        const bad = items.length - ok.length;
+        result.innerHTML = `
+          <div class="chips">
+            <span class="chip">${items.length} foto</span>
+            <span class="chip ok">${ok.length} cocok</span>
+            ${ok.filter((i) => i.guru.foto).length ? `<span class="chip upd">${ok.filter((i) => i.guru.foto).length} mengganti foto lama</span>` : ""}
+            <span class="chip err">${bad} tidak cocok (dilewati)</span>
+          </div>
+          <div class="foto-grid">${items
+            .map(
+              (i) => `<div class="foto-card ${i.error ? "bad" : ""}">
+                <img src="${i.url}" alt="" />
+                <b>${esc(i.error || i.guru.nama)}</b>
+                <small>${esc(i.file.name)}${!i.error && i.guru.foto ? " • ganti foto lama" : ""}</small>
+              </div>`
+            )
+            .join("")}</div>
+          ${rows.length - ok.length > 0 ? `<p class="note" style="margin-top:10px">Guru yang belum ada fotonya di daftar ini: ${rows.filter((g) => !g.foto && !ok.some((i) => i.guru.id === g.id)).length}</p>` : ""}`;
+        saveBtn.disabled = !ok.length;
+        saveBtn.textContent = ok.length ? `Simpan ${ok.length} foto` : "Simpan";
+      }
+
+      saveBtn.onclick = async () => {
+        const todo = items.filter((i) => !i.error);
+        const fails = [];
+        let done = 0;
+        saveBtn.disabled = closeBtn.disabled = true;
+        result.innerHTML = `<div class="progress"><div></div></div><small data-p>Mengunggah 0 dari ${todo.length}...</small>`;
+        const bar = result.querySelector(".progress > div");
+        const txt = result.querySelector("[data-p]");
+        for (let k = 0; k < todo.length; k += 3) {
+          await Promise.all(
+            todo.slice(k, k + 3).map(async (i) => {
+              try {
+                await CBT_FOTO.upload(i.guru, i.blob);
+              } catch (ex) {
+                fails.push(`${i.guru.nama}: ${ex.message}`);
+              }
+              done += 1;
+              bar.style.width = `${Math.round((done / todo.length) * 100)}%`;
+              txt.textContent = `Mengunggah ${done} dari ${todo.length}...`;
+            })
+          );
+        }
+        closeBtn.disabled = false;
+        saveBtn.textContent = "Selesai";
+        result.innerHTML = `
+          <div class="chips">
+            <span class="chip ok">${todo.length - fails.length} foto tersimpan</span>
+            ${fails.length ? `<span class="chip err">${fails.length} gagal</span>` : ""}
+          </div>
+          ${fails.length ? `<div class="form-error show" style="margin-top:12px">${fails.map(esc).join("<br>")}</div>` : ""}`;
+        toast(fails.length ? `${fails.length} foto gagal diunggah.` : "Semua foto tersimpan.", Boolean(fails.length));
+        api.reload();
+      };
+    }
+
     CBT_CRUD.mount({
       el: document.getElementById("page"),
       table: "guru",
       title: "Data Guru",
-      subtitle: "Data guru untuk bank soal, pengawas, dan wali kelas. Akun login guru dibuat di User Management.",
+      subtitle: "Data guru untuk bank soal, pengawas, dan wali kelas. Akun login guru diaktifkan di User Management → Guru.",
       entity: "guru",
       order: [["nama", true]],
       defaults: { aktif: true },
       columns: [
+        { label: "Foto", html: (r) => CBT_FOTO.avatarHtml(r) },
         { label: "Nama Guru", value: (r) => r.nama },
         { label: "NUPTK", value: (r) => r.nuptk || "-" },
         { label: "NIP", value: (r) => r.nip || "-" },
@@ -74,6 +214,12 @@
         { name: "pendidikan", label: "Pendidikan Terakhir", placeholder: "Sarjana (S1)" },
         { name: "aktif", label: "Guru masih aktif mengajar", type: "checkbox" }
       ],
+      actions: [
+        { label: "⬆ Impor Excel", onClick: (api) => CBT_IMPOR_GURU.open(api) },
+        { label: "🖼️ Foto Massal", onClick: openBulkFoto }
+      ],
+      rowActions: [{ label: "📷 Foto", onClick: (r, api) => CBT_FOTO.openEditor(r, { onDone: api.render }) }],
+      afterRender: (tbody) => CBT_FOTO.fill(tbody),
       search: (r) => `${r.nama} ${r.nuptk || ""} ${r.nip || ""}`
     });
   </script>

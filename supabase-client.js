@@ -68,7 +68,9 @@
       const who = expectedRole === "guru" ? "NUPTK/NIP/email" : "Email";
       const msg = /invalid login credentials/i.test(error.message)
         ? `${who} atau password salah.`
-        : `Gagal login: ${error.message}`;
+        : /banned/i.test(error.message)
+          ? "Akun ini sedang dinonaktifkan. Hubungi operator."
+          : `Gagal login: ${error.message}`;
       return { ok: false, message: msg };
     }
 

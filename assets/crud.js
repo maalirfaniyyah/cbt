@@ -229,6 +229,9 @@
               <td class="col-no">${i + 1}</td>
               ${opts.columns.map((c) => `<td>${c.html ? c.html(r) : esc(c.value(r))}</td>`).join("")}
               <td class="col-actions"><div class="row-actions">
+                ${(opts.rowActions || [])
+                  .map((a, j) => `<button type="button" class="btn btn-sm ${a.cls || "btn-ghost"}" data-row-action="${j}" data-id="${r.id}">${esc(a.label)}</button>`)
+                  .join("")}
                 <button type="button" class="btn btn-sm btn-icon-edit" data-edit="${r.id}">Edit</button>
                 <button type="button" class="btn btn-sm btn-icon-del" data-del="${r.id}">Hapus</button>
               </div></td>
@@ -236,6 +239,7 @@
           )
           .join("");
       }
+      if (opts.afterRender) opts.afterRender(tbody, shown);
       foot.textContent = filtered ? `${shown.length} dari ${rows.length} ${entity}` : `Total ${rows.length} ${entity}`;
     }
 
@@ -343,6 +347,12 @@
     }
 
     tbody.addEventListener("click", (e) => {
+      const ra = e.target.closest("[data-row-action]");
+      if (ra) {
+        const r = rows.find((x) => String(x.id) === ra.dataset.id);
+        if (r) opts.rowActions[Number(ra.dataset.rowAction)].onClick(r, api);
+        return;
+      }
       const editId = e.target.closest("[data-edit]")?.dataset.edit;
       const delId = e.target.closest("[data-del]")?.dataset.del;
       const row = rows.find((r) => String(r.id) === String(editId ?? delId));
@@ -354,7 +364,7 @@
     opts.el.querySelector('[data-act="reload"]').onclick = load;
     searchInput.addEventListener("input", render);
 
-    const api = { reload: load, getRows: () => rows };
+    const api = { reload: load, render, getRows: () => rows };
 
     filterSelects.forEach((sel) => {
       const f = opts.filters[Number(sel.dataset.filter)];

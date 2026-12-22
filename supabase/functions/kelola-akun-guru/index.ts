@@ -11,6 +11,7 @@
 //   { action: "list" }
 //   { action: "create", guru_id, username | email, password }
 //   { action: "reset_password", user_id, password }
+//   { action: "set_aktif", user_ids: [...], aktif: true | false }   (nonaktif = blokir login)
 //   { action: "delete", user_id }
 // =====================================================================
 import { createClient } from "npm:@supabase/supabase-js@2";
@@ -42,6 +43,8 @@ const USERNAME_DOMAIN = "guru.acbt.local";
 
 const usernameOf = (email?: string | null) =>
   email && email.endsWith(`@${USERNAME_DOMAIN}`) ? email.slice(0, -(USERNAME_DOMAIN.length + 1)) : null;
+
+const isBanned = (until?: string | null) => Boolean(until && new Date(until).getTime() > Date.now());
 
 Deno.serve(async (req) => {
   if (req.method === "OPTIONS") return new Response("ok", { headers: CORS });
@@ -101,7 +104,8 @@ Deno.serve(async (req) => {
           nama: p.nama,
           email: byId.get(p.id)?.email ?? null,
           username: usernameOf(byId.get(p.id)?.email),
-          login_terakhir: byId.get(p.id)?.last_sign_in_at ?? null
+          login_terakhir: byId.get(p.id)?.last_sign_in_at ?? null,
+          aktif: !isBanned(byId.get(p.id)?.banned_until)
         }))
       });
     }
@@ -160,6 +164,22 @@ Deno.serve(async (req) => {
       const { error } = await admin.auth.admin.updateUserById(target.id, { password: body.password as string });
       if (error) return json({ error: `Gagal mengganti password: ${error.message}` }, 500);
       return json({ ok: true });
+    }
+
+    // ---------------------------------------------------------------
+    // Nonaktif = diblokir: akun & password tetap ada, tapi tidak bisa login.
+    case "set_aktif": {
+      const ids = Array.isArray(body.user_ids) ? body.user_ids : [body.user_id];
+      const aktif = body.aktif === true;
+      const { data: guruIds } = await admin.from("profil").select("id").eq("peran", "guru").in("id", ids.filter((x) => typeof x === "string"));
+      const allowed = (guruIds ?? []).map((p) => p.id);
+      if (!allowed.length) return json({ error: "Akun guru tidak ditemukan." }, 404);
+      const gagal: string[] = [];
+      for (const id of allowed) {
+        const { error } = await admin.auth.admin.updateUserById(id, { ban_duration: aktif ? "none" : "876000h" });
+        if (error) gagal.push(id);
+      }
+      return json({ ok: gagal.length === 0, diubah: allowed.length - gagal.length, gagal });
     }
 
     // ---------------------------------------------------------------

@@ -331,6 +331,7 @@
     }
 
     async function remove(row) {
+      if (opts.onDelete) return opts.onDelete(row, { reload: load });
       const label = opts.label ? opts.label(row) : row.nama || row.kode || `#${row.id}`;
       const ok = await confirmDialog({
         title: `Hapus ${entity}?`,

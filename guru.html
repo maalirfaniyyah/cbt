@@ -17,7 +17,7 @@
   <script src="/supabase-config.js"></script>
   <script src="/supabase-client.js"></script>
   <script src="/layout.js?v=6"></script>
-  <script src="/assets/crud.js?v=4"></script>
+  <script src="/assets/crud.js?v=5"></script>
   <script src="/assets/foto.js?v=1"></script>
   <script src="/assets/impor-guru.js?v=1"></script>
   <script>
@@ -158,6 +158,77 @@
       };
     }
 
+    // ---- Hapus guru: cek dulu akun login, bank soal, pengawas, wali kelas
+    async function hapusGuru(row, api) {
+      const db = CBT_AUTH.db;
+      const { confirmDialog, friendlyError } = CBT_CRUD;
+      const count = async (table, col) => {
+        const { count: n, error } = await db.from(table).select("id", { count: "exact", head: true }).eq(col, row.id);
+        if (error) throw new Error(friendlyError(error, "guru"));
+        return n || 0;
+      };
+      let akun, nBank, nPengawas, kelas;
+      try {
+        const [p, b, pg, k] = await Promise.all([
+          db.from("profil").select("id").eq("guru_id", row.id).maybeSingle(),
+          count("bank_soal", "guru_id"),
+          count("pengawas", "guru_id"),
+          db.from("kelas").select("nama").eq("wali_guru_id", row.id)
+        ]);
+        akun = p.data;
+        nBank = b;
+        nPengawas = pg;
+        kelas = (k.data || []).map((x) => x.nama);
+      } catch (err) {
+        return toast(err.message, true);
+      }
+
+      if (nBank || nPengawas) {
+        const why = [nBank && `${nBank} bank soal`, nPengawas && `${nPengawas} jadwal pengawas`].filter(Boolean).join(" dan ");
+        await confirmDialog({
+          title: "Guru tidak bisa dihapus",
+          message: `<b>${esc(row.nama)}</b> masih punya ${why}. Agar data ujian tidak rusak, guru ini tidak dihapus.
+            <br><br>Kalau sudah tidak mengajar, klik <b>Edit</b> lalu hilangkan centang <b>Guru masih aktif mengajar</b>,
+            dan nonaktifkan akunnya di User Management → Guru.`,
+          okText: "Mengerti",
+          danger: false
+        });
+        return;
+      }
+
+      const ikut = [
+        akun && "Akun login guru ini ikut dihapus.",
+        kelas.length && `Wali kelas ${kelas.map(esc).join(", ")} dikosongkan.`,
+        row.foto && "Fotonya ikut dihapus."
+      ].filter(Boolean);
+      const ok = await confirmDialog({
+        title: "Hapus guru?",
+        message: `<b>${esc(row.nama)}</b> akan dihapus permanen.${ikut.length ? `<br><br>${ikut.join("<br>")}` : ""}`,
+        okText: "Hapus Guru"
+      });
+      if (!ok) return;
+
+      try {
+        if (akun) {
+          const { error } = await db.functions.invoke("kelola-akun-guru", { body: { action: "delete", user_id: akun.id } });
+          if (error) {
+            let msg = "";
+            try {
+              msg = (await error.context.json()).error || "";
+            } catch (_) {}
+            throw new Error(`Gagal menghapus akun login: ${msg || error.message}`);
+          }
+        }
+        const { error } = await db.from("guru").delete().eq("id", row.id);
+        if (error) throw new Error(friendlyError(error, "guru"));
+        if (row.foto) await db.storage.from("foto-guru").remove([row.foto]);
+        toast("Guru dihapus.");
+      } catch (err) {
+        toast(err.message, true);
+      }
+      api.reload();
+    }
+
     CBT_CRUD.mount({
       el: document.getElementById("page"),
       table: "guru",
@@ -220,6 +291,7 @@
       ],
       rowActions: [{ label: "📷 Foto", onClick: (r, api) => CBT_FOTO.openEditor(r, { onDone: api.render }) }],
       afterRender: (tbody) => CBT_FOTO.fill(tbody),
+      onDelete: hapusGuru,
       search: (r) => `${r.nama} ${r.nuptk || ""} ${r.nip || ""}`
     });
   </script>

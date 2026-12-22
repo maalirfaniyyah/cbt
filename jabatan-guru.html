@@ -1,0 +1,309 @@
+<!DOCTYPE html>
+<html lang="id">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
+  <meta name="theme-color" content="#0f766e" id="themeColorMeta" />
+  <title>Jabatan Guru — CBT MA Al-Irfaniyyah</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:wght@400;500;600;700;800&display=swap" rel="stylesheet" />
+  <link rel="stylesheet" href="/assets/app.css?v=5" />
+</head>
+<body data-roles="operator" data-page-title="Jabatan Guru">
+  <main class="content">
+    <section class="page-card">
+      <div class="page-card-head">
+        <div>
+          <h2 id="title">Jabatan &amp; Mengajar</h2>
+          <p id="subtitle">Memuat...</p>
+        </div>
+        <div class="toolbar">
+          <a class="btn btn-ghost" href="/guru.html" style="text-decoration:none">← Kembali</a>
+          <button type="button" class="btn btn-ghost" id="reloadBtn" title="Muat ulang">↻</button>
+          <button type="button" class="btn btn-solid" id="saveBtn" disabled>💾 Simpan</button>
+        </div>
+      </div>
+      <div id="page" style="padding: 16px; display: flex; flex-direction: column; gap: 16px">
+        <div class="table-state">Memuat data...</div>
+      </div>
+    </section>
+  </main>
+
+  <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
+  <script src="/supabase-config.js"></script>
+  <script src="/supabase-client.js"></script>
+  <script>
+    // Halaman turunan Data Umum → Guru: sorot menu itu di sidebar.
+    sessionStorage.setItem("cbt_active_menu", "Data Umum / Guru");
+    sessionStorage.setItem("cbt_open_group", "Data Umum");
+  </script>
+  <script src="/layout.js?v=6"></script>
+  <script src="/assets/crud.js?v=5"></script>
+  <script src="/assets/multiselect.js?v=1"></script>
+  <script>
+    (() => {
+      if (!window.CBT_LAYOUT?.pageAllowed) return;
+      const db = CBT_AUTH.db;
+      const { toast, esc, friendlyError, confirmDialog } = CBT_CRUD;
+      const guruId = Number(new URLSearchParams(location.search).get("id"));
+      const page = document.getElementById("page");
+      const saveBtn = document.getElementById("saveBtn");
+      const semLabel = (p) => `${p.tahun} ${p.semester === 1 ? "Ganjil" : "Genap"}`;
+      const tingkatLabel = { 10: "X", 11: "XI", 12: "XII" };
+
+      let M = {}; // master data
+      let ms = {}; // komponen multi-select
+      let kelasByMapel = new Map(); // mapel_id → [kelas_id]
+      let dirty = false;
+
+      const must = ({ data, error }, what) => {
+        if (error) throw new Error(friendlyError(error, what));
+        return data;
+      };
+
+      async function loadCurrent(periodeId) {
+        const [j, m, e] = await Promise.all([
+          db.from("guru_jabatan").select("jabatan_id").eq("periode_id", periodeId).eq("guru_id", guruId),
+          db.from("mengajar").select("mapel_id, kelas_ids").eq("periode_id", periodeId).eq("guru_id", guruId),
+          db.from("pembina_ekskul").select("ekskul_id").eq("periode_id", periodeId).eq("guru_id", guruId)
+        ]);
+        return {
+          jabatan: must(j, "jabatan").map((r) => String(r.jabatan_id)),
+          mengajar: must(m, "mengajar"),
+          ekskul: must(e, "ekskul").map((r) => String(r.ekskul_id))
+        };
+      }
+
+      async function load() {
+        saveBtn.disabled = true;
+        page.innerHTML = `<div class="table-state">Memuat data...</div>`;
+        try {
+          if (!guruId) throw new Error("Guru belum dipilih. Buka dari Data Umum → Guru.");
+          const [g, per, mapel, kelas, ekskul, jabatan] = await Promise.all([
+            db.from("guru").select("id, nama").eq("id", guruId).maybeSingle(),
+            db.from("periode").select("*").order("tahun", { ascending: false }).order("semester", { ascending: false }),
+            db.from("mapel").select("id, kode, nama").order("nama"),
+            db.from("kelas").select("id, nama, tingkat, wali_guru_id").order("tingkat").order("nama"),
+            db.from("ekstrakurikuler").select("id, nama").order("nama"),
+            db.from("jabatan").select("id, nama, urutan").order("urutan").order("nama")
+          ]);
+          M.guru = must(g, "guru");
+          if (!M.guru) throw new Error("Data guru tidak ditemukan.");
+          M.periode = must(per, "periode");
+          M.aktif = M.periode.find((p) => p.aktif);
+          if (!M.aktif) throw new Error("Belum ada periode aktif. Atur dulu di Data Umum → Tahun Pelajaran.");
+          M.mapel = must(mapel, "mapel");
+          M.kelas = must(kelas, "kelas");
+          M.ekskul = must(ekskul, "ekstrakurikuler");
+          M.jabatan = must(jabatan, "jabatan");
+          const cur = await loadCurrent(M.aktif.id);
+
+          document.getElementById("title").textContent = `Jabatan & Mengajar — ${M.guru.nama}`;
+          document.getElementById("subtitle").textContent = `Semester aktif: ${semLabel(M.aktif)}. Pengaturan ini berlaku per semester.`;
+          build(cur);
+        } catch (err) {
+          page.innerHTML = `<div class="table-state">${esc(err.message)}</div>`;
+        }
+      }
+
+      function build(cur) {
+        const others = M.periode.filter((p) => p.id !== M.aktif.id);
+        const wali = M.kelas.filter((k) => k.wali_guru_id === guruId).map((k) => k.nama);
+        kelasByMapel = new Map(cur.mengajar.map((r) => [String(r.mapel_id), (r.kelas_ids || []).map(String)]));
+
+        page.innerHTML = `
+          ${others.length
+            ? `<div class="info-box">
+                 <div>Ambil pengaturan dari semester lain untuk guru ini. Isian di bawah akan <b>diganti</b>, lalu klik <b>Simpan</b>.</div>
+                 <div style="display:flex;gap:8px;align-items:center">
+                   <select class="field-input" id="fromSel" style="min-width:170px">
+                     ${others.map((p) => `<option value="${p.id}">${esc(semLabel(p))}</option>`).join("")}
+                   </select>
+                   <button type="button" class="btn btn-ghost" id="fromBtn">Ambil</button>
+                 </div>
+               </div>`
+            : ""}
+          <div class="jab-grid">
+            <div style="display:flex;flex-direction:column;gap:16px">
+              <div class="jab-card">
+                <h3>📚 Mengajar</h3>
+                <div class="jab-body">
+                  <div><label class="lbl">Mata Pelajaran yang diampu</label><div id="msMapel"></div></div>
+                  <div><label class="lbl">Pembina Ekstrakurikuler</label><div id="msEkskul"></div></div>
+                </div>
+              </div>
+              <div class="jab-card">
+                <h3>🏫 Kelas yang diajar per mapel</h3>
+                <div class="jab-body" id="kelasBox"></div>
+              </div>
+            </div>
+            <div class="jab-card">
+              <h3>🎖️ Jabatan <button type="button" class="btn btn-ghost btn-sm" id="newJabBtn">+ Jabatan baru</button></h3>
+              <div class="jab-body">
+                <div><label class="lbl">Jabatan di semester ini (boleh lebih dari satu)</label><div id="msJabatan"></div></div>
+                <div class="note" style="font-size:0.82rem;color:var(--text-muted)">
+                  ${wali.length
+                    ? `👤 <b>Wali kelas ${wali.map(esc).join(", ")}</b> — otomatis dari menu Kelas.`
+                    : "Wali kelas diatur di menu Data Umum → Kelas."}
+                </div>
+              </div>
+            </div>
+          </div>`;
+
+        const markDirty = () => {
+          dirty = true;
+          saveBtn.disabled = false;
+        };
+        ms.mapel = CBT_MULTI.create(page.querySelector("#msMapel"), {
+          options: M.mapel.map((m) => ({ value: m.id, label: m.nama })),
+          value: cur.mengajar.map((r) => String(r.mapel_id)),
+          placeholder: M.mapel.length ? "Ketik untuk mencari mapel..." : "Belum ada mapel. Tambah di Data Umum → Mata Pelajaran",
+          onChange: () => {
+            renderKelas();
+            markDirty();
+          }
+        });
+        ms.ekskul = CBT_MULTI.create(page.querySelector("#msEkskul"), {
+          options: M.ekskul.map((e) => ({ value: e.id, label: e.nama })),
+          value: cur.ekskul,
+          placeholder: "Pilih ekstrakurikuler (boleh kosong)",
+          onChange: markDirty
+        });
+        ms.jabatan = CBT_MULTI.create(page.querySelector("#msJabatan"), {
+          options: M.jabatan.map((j) => ({ value: j.id, label: j.nama })),
+          value: cur.jabatan,
+          placeholder: "Pilih jabatan",
+          onChange: markDirty
+        });
+        ms.kelas = new Map();
+        renderKelas();
+
+        page.querySelector("#newJabBtn").onclick = newJabatan;
+        page.querySelector("#fromBtn")?.addEventListener("click", async () => {
+          const p = M.periode.find((x) => String(x.id) === page.querySelector("#fromSel").value);
+          try {
+            const src = await loadCurrent(p.id);
+            if (!src.jabatan.length && !src.mengajar.length && !src.ekskul.length) {
+              return toast(`Tidak ada data guru ini di ${semLabel(p)}.`, true);
+            }
+            build(src);
+            markDirty();
+            toast(`Pengaturan ${semLabel(p)} diambil. Cek lalu klik Simpan.`);
+          } catch (err) {
+            toast(err.message, true);
+          }
+        });
+        dirty = false;
+        saveBtn.disabled = true;
+      }
+
+      function renderKelas() {
+        const box = page.querySelector("#kelasBox");
+        // simpan pilihan kelas yang sedang tampil sebelum digambar ulang
+        ms.kelas?.forEach((c, id) => kelasByMapel.set(id, c.get()));
+        const mapelIds = ms.mapel.get();
+        if (!mapelIds.length) {
+          box.innerHTML = `<div class="note" style="color:var(--text-muted);font-size:0.85rem">Pilih mata pelajaran dulu, lalu tentukan kelasnya di sini.</div>`;
+          ms.kelas = new Map();
+          return;
+        }
+        const tingkat = [...new Set(M.kelas.map((k) => k.tingkat))];
+        box.innerHTML = mapelIds
+          .map((id) => {
+            const m = M.mapel.find((x) => String(x.id) === id);
+            return `<div data-mapel="${id}">
+              <label class="lbl">${esc(m?.nama || "?")}</label>
+              <div class="ms-kelas"></div>
+              <div class="quick-links">
+                ${tingkat.map((t) => `<button type="button" data-t="${t}">+ Semua kelas ${tingkatLabel[t] || t}</button>`).join("")}
+                <button type="button" data-t="all">+ Semua kelas</button>
+                <button type="button" data-t="none">Kosongkan</button>
+              </div>
+            </div>`;
+          })
+          .join("");
+        ms.kelas = new Map();
+        box.querySelectorAll("[data-mapel]").forEach((wrap) => {
+          const id = wrap.dataset.mapel;
+          const c = CBT_MULTI.create(wrap.querySelector(".ms-kelas"), {
+            options: M.kelas.map((k) => ({ value: k.id, label: k.nama })),
+            value: kelasByMapel.get(id) || [],
+            placeholder: M.kelas.length ? "Pilih kelas..." : "Belum ada kelas. Tambah di Data Umum → Kelas",
+            onChange: () => {
+              dirty = true;
+              saveBtn.disabled = false;
+            }
+          });
+          ms.kelas.set(id, c);
+          wrap.querySelector(".quick-links").onclick = (e) => {
+            const t = e.target.closest("[data-t]")?.dataset.t;
+            if (!t) return;
+            if (t === "none") return c.set([]);
+            const add = M.kelas.filter((k) => t === "all" || String(k.tingkat) === t).map((k) => String(k.id));
+            c.set([...new Set([...c.get(), ...add])]);
+          };
+        });
+      }
+
+      async function newJabatan() {
+        const nama = (prompt("Nama jabatan baru (contoh: Koordinator Lab):") || "").trim().replace(/\s+/g, " ");
+        if (!nama) return;
+        const { data, error } = await db.from("jabatan").insert({ nama }).select("id, nama, urutan").single();
+        if (error) return toast(friendlyError(error, "jabatan"), true);
+        M.jabatan.push(data);
+        const keep = {
+          jabatan: [...ms.jabatan.get(), String(data.id)],
+          ekskul: ms.ekskul.get(),
+          mengajar: collectMengajar().map((r) => ({ mapel_id: r.mapel_id, kelas_ids: r.kelas_ids }))
+        };
+        build(keep);
+        dirty = true;
+        saveBtn.disabled = false;
+        toast(`Jabatan "${nama}" ditambahkan.`);
+      }
+
+      function collectMengajar() {
+        ms.kelas.forEach((c, id) => kelasByMapel.set(id, c.get()));
+        return ms.mapel.get().map((id) => ({ mapel_id: Number(id), kelas_ids: (kelasByMapel.get(id) || []).map(Number) }));
+      }
+
+      saveBtn.onclick = async () => {
+        const mengajar = collectMengajar();
+        const tanpaKelas = mengajar.filter((r) => !r.kelas_ids.length);
+        if (tanpaKelas.length) {
+          const names = tanpaKelas.map((r) => M.mapel.find((m) => m.id === r.mapel_id)?.nama).map(esc).join(", ");
+          const ok = await confirmDialog({
+            title: "Ada mapel tanpa kelas",
+            message: `Mapel <b>${names}</b> belum ditentukan kelasnya. Tetap simpan?`,
+            okText: "Tetap Simpan",
+            danger: false
+          });
+          if (!ok) return;
+        }
+        saveBtn.disabled = true;
+        saveBtn.textContent = "Menyimpan...";
+        const { error } = await db.rpc("simpan_jabatan_guru", {
+          p_guru: guruId,
+          p_jabatan: ms.jabatan.get().map(Number),
+          p_ekskul: ms.ekskul.get().map(Number),
+          p_mengajar: mengajar
+        });
+        saveBtn.textContent = "💾 Simpan";
+        if (error) {
+          saveBtn.disabled = false;
+          return toast(friendlyError(error, "jabatan guru"), true);
+        }
+        dirty = false;
+        toast("Jabatan & mengajar disimpan.");
+      };
+
+      window.addEventListener("beforeunload", (e) => {
+        if (dirty) e.preventDefault();
+      });
+      document.getElementById("reloadBtn").onclick = load;
+      load();
+    })();
+  </script>
+</body>
+</html>

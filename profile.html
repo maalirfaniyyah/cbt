@@ -8,7 +8,7 @@
   <link rel="preconnect" href="https://fonts.googleapis.com" />
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
   <link href="https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:wght@400;500;600;700;800&display=swap" rel="stylesheet" />
-  <link rel="stylesheet" href="/assets/app.css?v=4" />
+  <link rel="stylesheet" href="/assets/app.css?v=5" />
 </head>
 <body data-roles="guru,operator" data-page-title="Profile">
   <main class="content">
@@ -94,10 +94,42 @@
             </div>
             <p class="note" style="margin-top:14px">Ada data yang salah? Hubungi operator untuk memperbaikinya.</p>`;
           CBT_FOTO.fill(box);
+          loadMengajar(g.id);
           document.getElementById("fotoBtn").onclick = () => CBT_FOTO.openEditor(g, { self: true, onDone: load });
         } catch (err) {
           box.innerHTML = `<div class="table-state">${esc(err.message)}</div>`;
         }
+      }
+
+      // Jabatan & mapel yang diampu di semester aktif (diatur operator).
+      async function loadMengajar(guruId) {
+        const { data: p } = await db.from("periode").select("id, tahun, semester").eq("aktif", true).maybeSingle();
+        if (!p) return;
+        const [j, m, k] = await Promise.all([
+          db.from("guru_jabatan").select("jabatan(nama)").eq("periode_id", p.id).eq("guru_id", guruId),
+          db.from("mengajar").select("kelas_ids, mapel(nama)").eq("periode_id", p.id).eq("guru_id", guruId),
+          db.from("kelas").select("id, nama, wali_guru_id")
+        ]);
+        if (j.error || m.error) return;
+        const kelas = new Map((k.data || []).map((x) => [x.id, x.nama]));
+        const jab = [
+          ...j.data.map((x) => x.jabatan?.nama).filter(Boolean),
+          ...(k.data || []).filter((x) => x.wali_guru_id === guruId).map((x) => `Wali Kelas ${x.nama}`)
+        ];
+        const html = `<div class="profile-grid" style="margin-top:16px;border-top:1px solid var(--border);padding-top:14px">
+            <span>Semester</span><b>${esc(p.tahun)} ${p.semester === 1 ? "Ganjil" : "Genap"}</b>
+            <span>Jabatan</span><div class="tag-list">${jab.length ? jab.map((t) => `<span class="tag jab">${esc(t)}</span>`).join("") : "-"}</div>
+            <span>Mengajar</span><div style="display:flex;flex-direction:column;gap:6px">${
+              m.data.length
+                ? m.data
+                    .map((x) => `<div><b>${esc(x.mapel?.nama || "?")}</b><div class="tag-list" style="margin-top:4px">${
+                      (x.kelas_ids || []).map((id) => kelas.get(id)).filter(Boolean).map((n) => `<span class="tag">${esc(n)}</span>`).join("") || "<small>Kelas belum diatur</small>"
+                    }</div></div>`)
+                    .join("")
+                : "-"
+            }</div>
+          </div>`;
+        box.insertAdjacentHTML("beforeend", html);
       }
 
       const form = document.getElementById("pwForm");

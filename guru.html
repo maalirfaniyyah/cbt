@@ -8,7 +8,7 @@
   <link rel="preconnect" href="https://fonts.googleapis.com" />
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
   <link href="https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:wght@400;500;600;700;800&display=swap" rel="stylesheet" />
-  <link rel="stylesheet" href="/assets/app.css?v=4" />
+  <link rel="stylesheet" href="/assets/app.css?v=5" />
 </head>
 <body data-roles="operator" data-page-title="Guru">
   <main class="content" id="page"></main>
@@ -229,9 +229,57 @@
       api.reload();
     }
 
-    CBT_CRUD.mount({
+    // ---- Jabatan & mengajar (periode aktif)
+    let AKTIF = null;
+    let PERIODE = [];
+    const semLabel = (p) => `${p.tahun} ${p.semester === 1 ? "Ganjil" : "Genap"}`;
+
+    function ringkasJabatan(r) {
+      if (!AKTIF) return "";
+      const jab = (r.guru_jabatan || []).filter((x) => x.periode_id === AKTIF.id).map((x) => x.jabatan?.nama).filter(Boolean);
+      const wali = (r.kelas || []).map((k) => `Wali ${k.nama}`);
+      const mapel = (r.mengajar || [])
+        .filter((x) => x.periode_id === AKTIF.id)
+        .map((x) => `${x.mapel?.nama || "?"}${x.kelas_ids?.length ? ` (${x.kelas_ids.length} kelas)` : ""}`);
+      if (!jab.length && !wali.length && !mapel.length) return `<span style="color:var(--text-muted);font-size:0.8rem">Belum diatur</span>`;
+      return `<div class="tag-list">${[...jab, ...wali].map((t) => `<span class="tag jab">${esc(t)}</span>`).join("")}
+        ${mapel.map((t) => `<span class="tag">${esc(t)}</span>`).join("")}</div>`;
+    }
+
+    async function salinSemesterLalu(api) {
+      if (!AKTIF) return toast("Belum ada periode aktif.", true);
+      const others = PERIODE.filter((p) => p.id !== AKTIF.id);
+      if (!others.length) return toast("Belum ada semester lain untuk disalin.", true);
+      const m = createModal();
+      m.head.textContent = "Salin jabatan & mengajar";
+      m.body.innerHTML = `
+        <p>Salin jabatan, mapel, kelas yang diajar, dan pembina ekskul <b>semua guru</b> dari semester:</p>
+        <select class="field-input" id="srcSel">${others.map((p) => `<option value="${p.id}">${esc(semLabel(p))}</option>`).join("")}</select>
+        <p style="margin-top:12px;color:var(--text-muted);font-size:0.85rem">
+          ke semester aktif <b>${esc(semLabel(AKTIF))}</b>.<br>⚠️ Pengaturan yang sudah ada di semester aktif akan <b>diganti</b>.</p>`;
+      m.foot.innerHTML = `<button type="button" class="btn btn-ghost" data-act="no">Batal</button>
+        <button type="button" class="btn btn-solid" data-act="yes">Salin</button>`;
+      m.open();
+      const dispose = () => {
+        m.close();
+        setTimeout(() => m.el.remove(), 300);
+      };
+      m.foot.querySelector('[data-act="no"]').onclick = dispose;
+      m.foot.querySelector('[data-act="yes"]').onclick = async (e) => {
+        e.target.disabled = true;
+        const src = Number(m.body.querySelector("#srcSel").value);
+        const { error } = await CBT_AUTH.db.rpc("salin_jabatan_guru", { p_dari: src });
+        dispose();
+        if (error) return toast(CBT_CRUD.friendlyError(error, "jabatan"), true);
+        toast("Jabatan & mengajar disalin ke semester aktif.");
+        api.reload();
+      };
+    }
+
+    const crudApi = CBT_CRUD.mount({
       el: document.getElementById("page"),
       table: "guru",
+      select: "*, guru_jabatan(periode_id, jabatan(nama)), mengajar(periode_id, kelas_ids, mapel(nama)), kelas(nama)",
       title: "Data Guru",
       subtitle: "Data guru untuk bank soal, pengawas, dan wali kelas. Akun login guru diaktifkan di User Management → Guru.",
       entity: "guru",
@@ -242,8 +290,7 @@
         { label: "Nama Guru", value: (r) => r.nama },
         { label: "NUPTK", value: (r) => r.nuptk || "-" },
         { label: "NIP", value: (r) => r.nip || "-" },
-        { label: "L/P", value: (r) => r.jk || "-" },
-        { label: "Pendidikan", value: (r) => r.pendidikan || "-" },
+        { label: "Jabatan & Mengajar", html: ringkasJabatan },
         {
           label: "Status",
           html: (r) =>
@@ -287,13 +334,28 @@
       ],
       actions: [
         { label: "⬆ Impor Excel", onClick: (api) => CBT_IMPOR_GURU.open(api) },
-        { label: "🖼️ Foto Massal", onClick: openBulkFoto }
+        { label: "🖼️ Foto Massal", onClick: openBulkFoto },
+        { label: "📋 Salin Semester Lalu", onClick: salinSemesterLalu }
       ],
-      rowActions: [{ label: "📷 Foto", onClick: (r, api) => CBT_FOTO.openEditor(r, { onDone: api.render }) }],
+      rowActions: [
+        { label: "🎓 Jabatan", onClick: (r) => (location.href = `/jabatan-guru.html?id=${r.id}`) },
+        { label: "📷 Foto", onClick: (r, api) => CBT_FOTO.openEditor(r, { onDone: api.render }) }
+      ],
       afterRender: (tbody) => CBT_FOTO.fill(tbody),
       onDelete: hapusGuru,
-      search: (r) => `${r.nama} ${r.nuptk || ""} ${r.nip || ""}`
+      search: (r) => `${r.nama} ${r.nuptk || ""} ${r.nip || ""} ${(r.mengajar || []).map((x) => x.mapel?.nama).join(" ")}`
     });
+
+    CBT_AUTH.db
+      .from("periode")
+      .select("*")
+      .order("tahun", { ascending: false })
+      .order("semester", { ascending: false })
+      .then(({ data }) => {
+        PERIODE = data || [];
+        AKTIF = PERIODE.find((p) => p.aktif) || null;
+        crudApi.render();
+      });
   </script>
 </body>
 </html>

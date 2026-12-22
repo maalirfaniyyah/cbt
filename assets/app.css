@@ -1428,3 +1428,82 @@ body.dark .ms-chip {
 body.dark .tag.jab {
   color: #5eead4;
 }
+
+/* ---------- Tabel data: tinggi sebatas layar, scrollbar selalu terlihat ---------- */
+.data-table-wrap {
+  overflow: auto;
+  max-height: max(320px, calc(100dvh - 290px));
+  overscroll-behavior: contain;
+}
+
+.data-table-wrap thead th {
+  position: sticky;
+  top: 0;
+  z-index: 2;
+  background: var(--surface);
+  box-shadow: inset 0 -1px 0 var(--border);
+}
+
+/* Kolom Aksi menempel di kanan saat tabel di-scroll ke samping */
+.data-table-wrap td.col-actions,
+.data-table-wrap th.col-actions {
+  position: sticky;
+  right: 0;
+  background: var(--surface);
+  box-shadow: -8px 0 10px -8px rgba(15, 23, 42, 0.18);
+}
+
+.data-table-wrap th.col-actions {
+  z-index: 3;
+}
+
+.data-table-wrap tbody tr:hover td.col-actions {
+  background: var(--surface-soft);
+}
+
+.table-foot {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 10px;
+  flex-wrap: wrap;
+}
+
+.pager {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+
+.pager select {
+  padding: 4px 8px;
+  border: 1px solid var(--border);
+  border-radius: 8px;
+  background: var(--surface);
+  color: inherit;
+  font: inherit;
+}
+
+.pager button {
+  min-width: 32px;
+  height: 30px;
+  border: 1px solid var(--border);
+  border-radius: 8px;
+  background: var(--surface);
+  color: inherit;
+  cursor: pointer;
+  font: inherit;
+}
+
+.pager button:disabled {
+  opacity: 0.4;
+  cursor: default;
+}
+
+@media (max-width: 900px) {
+  .data-table-wrap td.col-actions,
+  .data-table-wrap th.col-actions {
+    position: static;
+    box-shadow: none;
+  }
+}

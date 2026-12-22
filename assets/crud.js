@@ -206,8 +206,19 @@
 
     const filterSelects = [...opts.el.querySelectorAll("[data-filter]")];
 
+    // Pembagian halaman: ukuran disimpan per tabel di browser ini.
+    const PAGE_KEY = `cbt_pagesize_${opts.table}`;
+    let pageSize = Number(localStorage.getItem(PAGE_KEY)) || 25;
+    let page = 0;
+    let lastQuery = "";
+
     function render() {
       const q = searchInput.value.trim().toLowerCase();
+      const filterKey = q + "|" + filterSelects.map((s) => s.value).join("|");
+      if (filterKey !== lastQuery) {
+        page = 0;
+        lastQuery = filterKey;
+      }
       const active = filterSelects
         .map((sel) => ({ f: opts.filters[Number(sel.dataset.filter)], v: sel.value }))
         .filter((x) => x.v !== "");
@@ -217,16 +228,20 @@
           (!q || (opts.search ? opts.search(r) : JSON.stringify(r)).toLowerCase().includes(q))
       );
       const filtered = q || active.length;
+      const pages = pageSize ? Math.max(1, Math.ceil(shown.length / pageSize)) : 1;
+      page = Math.min(page, pages - 1);
+      const start = pageSize ? page * pageSize : 0;
+      const visible = pageSize ? shown.slice(start, start + pageSize) : shown;
 
       if (!rows.length) {
         setState(`Belum ada ${esc(entity)}. Klik <b>+ Tambah</b> untuk menambahkan.`);
       } else if (!shown.length) {
         setState(`Tidak ada ${esc(entity)} yang cocok dengan pencarian/filter.`);
       } else {
-        tbody.innerHTML = shown
+        tbody.innerHTML = visible
           .map(
             (r, i) => `<tr>
-              <td class="col-no">${i + 1}</td>
+              <td class="col-no">${start + i + 1}</td>
               ${opts.columns.map((c) => `<td>${c.html ? c.html(r) : esc(c.value(r))}</td>`).join("")}
               <td class="col-actions"><div class="row-actions">
                 ${(opts.rowActions || [])
@@ -239,9 +254,34 @@
           )
           .join("");
       }
-      if (opts.afterRender) opts.afterRender(tbody, shown);
-      foot.textContent = filtered ? `${shown.length} dari ${rows.length} ${entity}` : `Total ${rows.length} ${entity}`;
+      if (opts.afterRender) opts.afterRender(tbody, visible);
+      const total = filtered ? `${shown.length} dari ${rows.length} ${entity}` : `Total ${rows.length} ${entity}`;
+      const range = shown.length && pageSize && shown.length > pageSize ? ` • menampilkan ${start + 1}–${start + visible.length}` : "";
+      foot.innerHTML = `<span>${esc(total + range)}</span>
+        <div class="pager">
+          <select aria-label="Baris per halaman" data-pg="size">
+            ${[10, 25, 50, 100, 0].map((n) => `<option value="${n}" ${n === pageSize ? "selected" : ""}>${n ? `${n} / halaman` : "Semua"}</option>`).join("")}
+          </select>
+          <button type="button" data-pg="prev" ${page <= 0 ? "disabled" : ""} aria-label="Sebelumnya">‹</button>
+          <span>${page + 1} / ${pages}</span>
+          <button type="button" data-pg="next" ${page >= pages - 1 ? "disabled" : ""} aria-label="Berikutnya">›</button>
+        </div>`;
     }
+
+    foot.addEventListener("click", (e) => {
+      const b = e.target.closest("button[data-pg]");
+      if (!b || b.disabled) return;
+      page += b.dataset.pg === "next" ? 1 : -1;
+      render();
+      opts.el.querySelector(".data-table-wrap").scrollTop = 0;
+    });
+    foot.addEventListener("change", (e) => {
+      if (e.target.dataset.pg !== "size") return;
+      pageSize = Number(e.target.value);
+      localStorage.setItem(PAGE_KEY, String(pageSize));
+      page = 0;
+      render();
+    });
 
     async function load() {
       setState("Memuat data...");
@@ -387,6 +427,27 @@
   }
 
   const capitalize = (s) => s.charAt(0).toUpperCase() + s.slice(1);
+
+  // Tinggi tabel = sisa layar di bawah posisi tabel, supaya halaman tidak perlu
+  // di-scroll dan scrollbar samping tabel selalu kelihatan.
+  function fitTables() {
+    document.querySelectorAll(".data-table-wrap").forEach((w) => {
+      if (w.closest(".modal")) return;
+      const top = w.getBoundingClientRect().top + window.scrollY;
+      const foot = w.nextElementSibling?.classList.contains("table-foot") ? w.nextElementSibling.offsetHeight : 0;
+      w.style.maxHeight = `max(320px, calc(100dvh - ${Math.round(top + foot + 26)}px))`;
+    });
+  }
+  let fitTimer = null;
+  const scheduleFit = () => {
+    clearTimeout(fitTimer);
+    fitTimer = setTimeout(fitTables, 60);
+  };
+  window.addEventListener("resize", scheduleFit);
+  window.addEventListener("load", scheduleFit);
+  new MutationObserver(scheduleFit).observe(document.documentElement, { childList: true, subtree: true });
+  // sidebar dilipat/dibuka mengubah lebar → toolbar bisa pindah baris
+  new MutationObserver(() => setTimeout(fitTables, 320)).observe(document.body, { attributes: true, attributeFilter: ["class"] });
 
   window.CBT_CRUD = { mount, toast, confirmDialog, createModal, friendlyError, esc };
 })();

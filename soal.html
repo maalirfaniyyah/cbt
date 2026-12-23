@@ -20,6 +20,7 @@
         </div>
         <div class="toolbar">
           <a class="btn btn-ghost" href="/banksoal.html" style="text-decoration:none">← Bank Soal</a>
+          <button type="button" class="btn btn-ghost" id="importBtn">📥 Impor Excel</button>
           <button type="button" class="btn btn-ghost" id="previewBtn">📄 Lihat Semua</button>
           <button type="button" class="btn btn-ghost" id="statusBtn" hidden></button>
         </div>
@@ -43,6 +44,7 @@
   <script src="/assets/crud.js?v=6"></script>
   <script src="/assets/editor.js?v=1"></script>
   <script src="/assets/komposisi.js?v=1"></script>
+  <script src="/assets/impor-soal.js?v=1"></script>
   <script>
     (() => {
       if (!window.CBT_LAYOUT?.pageAllowed) return;
@@ -635,6 +637,13 @@
           toast(err.message, true);
         }
       }
+
+      // ------------------------------------------------------ impor excel
+      document.getElementById("importBtn").onclick = async () => {
+        if (!bank) return;
+        if (dirty && !(await save({ quiet: true }))) return toast("Simpan dulu soal yang sedang diedit.", true);
+        CBT_IMPOR_SOAL.open({ bank, list, onDone: () => load() });
+      };
 
       // ------------------------------------------------------ lihat semua
       document.getElementById("previewBtn").onclick = async () => {

@@ -1,0 +1,530 @@
+<!DOCTYPE html>
+<html lang="id">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
+  <meta name="theme-color" content="#0f766e" id="themeColorMeta" />
+  <title>Tulis Soal — CBT MA Al-Irfaniyyah</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:wght@400;500;600;700;800&display=swap" rel="stylesheet" />
+  <link rel="stylesheet" href="/assets/app.css?v=7" />
+</head>
+<body data-roles="operator,guru" data-page-title="Bank Soal">
+  <main class="content">
+    <section class="page-card">
+      <div class="page-card-head">
+        <div>
+          <h2 id="title">Tulis Soal</h2>
+          <p id="subtitle">Memuat...</p>
+        </div>
+        <div class="toolbar">
+          <a class="btn btn-ghost" href="/banksoal.html" style="text-decoration:none">← Bank Soal</a>
+          <button type="button" class="btn btn-ghost" id="previewBtn">📄 Lihat Semua</button>
+          <button type="button" class="btn btn-ghost" id="statusBtn" hidden></button>
+        </div>
+      </div>
+      <div id="page" style="padding:16px"><div class="table-state">Memuat soal...</div></div>
+    </section>
+  </main>
+
+  <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
+  <script src="/supabase-config.js"></script>
+  <script src="/supabase-client.js"></script>
+  <script>
+    // Halaman turunan Bank Soal: sorot menu itu di sidebar.
+    (() => {
+      const role = window.CBT_AUTH?.readIdentity()?.role;
+      sessionStorage.setItem("cbt_active_menu", role === "guru" ? "Ulangan / Ujian / Bank Soal" : "Data Ujian / Bank Soal");
+      sessionStorage.setItem("cbt_open_group", role === "guru" ? "Ulangan / Ujian" : "Data Ujian");
+    })();
+  </script>
+  <script src="/layout.js?v=6"></script>
+  <script src="/assets/crud.js?v=6"></script>
+  <script src="/assets/editor.js?v=1"></script>
+  <script>
+    (() => {
+      if (!window.CBT_LAYOUT?.pageAllowed) return;
+      const db = CBT_AUTH.db;
+      const { toast, confirmDialog, createModal, friendlyError, esc } = CBT_CRUD;
+      const bankId = Number(new URLSearchParams(location.search).get("bank"));
+      const page = document.getElementById("page");
+      const statusBtn = document.getElementById("statusBtn");
+      const tingkatLabel = { 10: "X", 11: "XI", 12: "XII" };
+      const TIPE = {
+        pg: "Pilihan Ganda",
+        pg_kompleks: "PG Kompleks (jawaban > 1)",
+        benar_salah: "Benar / Salah",
+        isian: "Isian Singkat",
+        essay: "Essay / Uraian"
+      };
+
+      let bank = null;
+      let list = []; // soal tersimpan, urut nomor
+      let cur = null; // { id|null, tipe, ... } soal yang sedang diedit
+      let ed = {}; // editor aktif
+      let dirty = false;
+      let saving = false;
+
+      const letters = () => "ABCDE".slice(0, bank.jumlah_opsi || 5).split("");
+      const hasKey = (s) =>
+        s.tipe === "essay" ||
+        (s.tipe === "pg" && s.kunci) ||
+        (s.tipe === "pg_kompleks" && Array.isArray(s.kunci) && s.kunci.length) ||
+        (s.tipe === "benar_salah" && s.kunci && Object.keys(s.kunci).length) ||
+        (s.tipe === "isian" && Array.isArray(s.kunci) && s.kunci.length);
+
+      // ---------------------------------------------------------------- muat
+      async function load() {
+        try {
+          if (!bankId) throw new Error("Bank soal belum dipilih.");
+          const [b, s] = await Promise.all([
+            db.from("bank_soal").select("*, mapel(nama), guru(nama)").eq("id", bankId).maybeSingle(),
+            db.from("soal").select("*").eq("bank_soal_id", bankId).order("nomor")
+          ]);
+          if (b.error) throw new Error(friendlyError(b.error, "bank soal"));
+          if (!b.data) throw new Error("Bank soal tidak ditemukan, atau bukan milikmu.");
+          if (s.error) throw new Error(friendlyError(s.error, "soal"));
+          bank = b.data;
+          list = s.data;
+          let kelasTxt = "";
+          if (bank.kelas_ids?.length) {
+            const { data: k } = await db.from("kelas").select("id, nama").in("id", bank.kelas_ids);
+            kelasTxt = ` • ${(k || []).map((x) => x.nama).join(", ")}`;
+          }
+          document.getElementById("title").textContent = `${bank.kode} — ${bank.mapel?.nama || ""}`;
+          document.getElementById("subtitle").textContent =
+            `Kelas ${tingkatLabel[bank.tingkat] || bank.tingkat}${kelasTxt} • ${bank.guru?.nama || ""}${bank.nama ? ` • ${bank.nama}` : ""}`;
+          renderStatus();
+          buildLayout();
+          open(list.length ? 0 : -1);
+        } catch (err) {
+          page.innerHTML = `<div class="table-state">${esc(err.message)}</div>`;
+        }
+      }
+
+      function renderStatus() {
+        statusBtn.hidden = false;
+        statusBtn.innerHTML = bank.status === "siap" ? "✅ Siap dipakai" : "📝 Draft";
+        statusBtn.title = "Klik untuk mengubah status";
+      }
+
+      statusBtn.onclick = async () => {
+        const next = bank.status === "siap" ? "draft" : "siap";
+        if (next === "siap") {
+          const nokey = list.filter((s) => !hasKey(s)).length;
+          if (!list.length) return toast("Belum ada soal.", true);
+          const ok = await confirmDialog({
+            title: "Tandai siap dipakai?",
+            message: `Bank soal berisi <b>${list.length} soal</b>${nokey ? `, <b>${nokey} soal belum ada kuncinya</b>` : ""}. Setelah siap, operator bisa memakainya di jadwal ujian.`,
+            okText: "Tandai Siap",
+            danger: false
+          });
+          if (!ok) return;
+        }
+        const { error } = await db.from("bank_soal").update({ status: next }).eq("id", bankId);
+        if (error) return toast(friendlyError(error, "bank soal"), true);
+        bank.status = next;
+        renderStatus();
+        toast(next === "siap" ? "Bank soal ditandai siap." : "Bank soal kembali ke draft.");
+      };
+
+      function buildLayout() {
+        page.innerHTML = `
+          <div class="soal-layout">
+            <aside class="soal-nav">
+              <b>Nomor soal</b>
+              <div class="soal-nums" id="nums"></div>
+              <button type="button" class="btn btn-solid" id="newBtn" style="width:100%">+ Soal baru</button>
+              <p class="soal-legend" style="margin-top:10px">Kotak putus-putus = essay.<br>Garis kuning = kunci belum diisi.<br>Simpan cepat: <b>Ctrl+S</b></p>
+            </aside>
+            <div class="soal-form" id="form"></div>
+          </div>`;
+        page.querySelector("#newBtn").onclick = () => go(-1);
+        page.querySelector("#nums").onclick = (e) => {
+          const b = e.target.closest("button[data-i]");
+          if (b) go(Number(b.dataset.i));
+        };
+      }
+
+      function renderNums() {
+        const idx = cur?.id ? list.findIndex((s) => s.id === cur.id) : -1;
+        page.querySelector("#nums").innerHTML =
+          list
+            .map((s, i) => `<button type="button" data-i="${i}" class="${i === idx ? "on" : ""} ${s.tipe === "essay" ? "essay" : ""} ${hasKey(s) ? "" : "nokey"}" title="${esc(TIPE[s.tipe])}">${i + 1}</button>`)
+            .join("") + (cur && !cur.id ? `<button type="button" class="on" disabled>${list.length + 1}</button>` : "");
+      }
+
+      // pindah soal: simpan dulu bila ada perubahan
+      async function go(i) {
+        if (saving) return;
+        if (dirty) {
+          const saved = await save({ quiet: true });
+          if (!saved) {
+            const discard = await confirmDialog({
+              title: "Perubahan belum tersimpan",
+              message: "Soal ini belum bisa disimpan (lihat pesan merah). Buang perubahannya dan pindah?",
+              okText: "Buang & Pindah"
+            });
+            if (!discard) return;
+          }
+        }
+        open(i);
+      }
+
+      function blank(tipe = list[list.length - 1]?.tipe || "pg") {
+        return { id: null, tipe, pertanyaan: "", opsi: [], kunci: null, bobot: 1 };
+      }
+
+      function open(i) {
+        cur = i >= 0 && list[i] ? structuredClone(list[i]) : blank();
+        buildForm();
+        renderNums();
+        dirty = false;
+        window.scrollTo({ top: 0, behavior: "smooth" });
+      }
+
+      // ---------------------------------------------------------------- form
+      function buildForm() {
+        const form = page.querySelector("#form");
+        const nomor = cur.id ? list.findIndex((s) => s.id === cur.id) + 1 : list.length + 1;
+        form.innerHTML = `
+          <div class="soal-row">
+            <h3 style="margin:0;flex:1;min-width:160px">Soal nomor ${nomor}${cur.id ? "" : " (baru)"}<span id="dirty"></span></h3>
+            <div class="field" style="max-width:260px"><label for="sTipe">Tipe soal</label>
+              <select class="field-input" id="sTipe">${Object.entries(TIPE).map(([k, v]) => `<option value="${k}" ${k === cur.tipe ? "selected" : ""}>${v}</option>`).join("")}</select></div>
+            <div class="field" style="max-width:110px;min-width:90px"><label for="sBobot">Bobot</label>
+              <input class="field-input" id="sBobot" type="number" min="0" step="0.5" value="${cur.bobot ?? 1}" /></div>
+          </div>
+          <div><label class="lbl" style="font-weight:700;font-size:0.85rem;display:block;margin-bottom:6px">Pertanyaan</label><div id="edQ"></div></div>
+          <div id="answerBox"></div>
+          <div class="form-error" role="alert" id="formErr"></div>
+          <div class="soal-actions">
+            <div style="display:flex;gap:8px;flex-wrap:wrap">
+              ${cur.id
+                ? `<button type="button" class="btn btn-ghost" data-act="up" title="Pindah ke nomor sebelumnya">↑</button>
+                   <button type="button" class="btn btn-ghost" data-act="down" title="Pindah ke nomor berikutnya">↓</button>
+                   <button type="button" class="btn btn-sm btn-icon-del" data-act="del">Hapus soal</button>`
+                : ""}
+            </div>
+            <div style="display:flex;gap:8px;flex-wrap:wrap">
+              <button type="button" class="btn btn-ghost" data-act="save">💾 Simpan</button>
+              <button type="button" class="btn btn-solid" data-act="saveNext">Simpan & Soal Berikutnya →</button>
+            </div>
+          </div>`;
+
+        ed = {};
+        ed.q = CBT_EDITOR.create(form.querySelector("#edQ"), {
+          html: cur.pertanyaan,
+          bankId,
+          placeholder: "Tulis pertanyaan di sini. Gambar bisa ditempel (Ctrl+V) atau pakai tombol 🖼️",
+          onChange: markDirty
+        });
+        buildAnswer();
+
+        form.querySelector("#sTipe").onchange = (e) => {
+          collect();
+          const from = cur.tipe;
+          cur.tipe = e.target.value;
+          // bawa teks opsi antar PG ↔ PG kompleks
+          if (!["pg", "pg_kompleks"].includes(from) || !["pg", "pg_kompleks"].includes(cur.tipe)) {
+            cur.opsi = [];
+            cur.kunci = null;
+          } else if (cur.tipe === "pg" && Array.isArray(cur.kunci)) cur.kunci = cur.kunci[0] || null;
+          else if (cur.tipe === "pg_kompleks" && typeof cur.kunci === "string") cur.kunci = [cur.kunci];
+          buildAnswer();
+          markDirty();
+        };
+        form.querySelector("#sBobot").oninput = markDirty;
+        form.querySelector(".soal-actions").onclick = (e) => {
+          const act = e.target.closest("[data-act]")?.dataset.act;
+          if (act === "save") save();
+          else if (act === "saveNext") saveNext();
+          else if (act === "del") removeSoal();
+          else if (act === "up" || act === "down") move(act === "up" ? -1 : 1);
+        };
+      }
+
+      function buildAnswer() {
+        const box = page.querySelector("#answerBox");
+        ed.opsi = [];
+        ed.bs = [];
+        ed.pedoman = null;
+        const t = cur.tipe;
+
+        if (t === "pg" || t === "pg_kompleks") {
+          const multi = t === "pg_kompleks";
+          const keys = multi ? (Array.isArray(cur.kunci) ? cur.kunci : []) : [cur.kunci];
+          box.innerHTML = `<label class="lbl" style="font-weight:700;font-size:0.85rem;display:block;margin-bottom:6px">
+              Pilihan jawaban — ${multi ? "centang <b>semua</b> jawaban yang benar" : "klik huruf jawaban yang benar"}</label>
+            <div style="display:flex;flex-direction:column;gap:10px">${letters()
+              .map(
+                (L) => `<div class="opsi-item ${keys.includes(L) ? "kunci" : ""}" data-l="${L}">
+                  <label class="opsi-key">${L}<input type="${multi ? "checkbox" : "radio"}" name="kunci" value="${L}" ${keys.includes(L) ? "checked" : ""} /></label>
+                  <div class="ed-opsi"></div>
+                </div>`
+              )
+              .join("")}</div>`;
+          box.querySelectorAll(".opsi-item").forEach((item) => {
+            const L = item.dataset.l;
+            const html = (cur.opsi || []).find((o) => o.kode === L)?.teks || "";
+            ed.opsi.push({ L, e: CBT_EDITOR.create(item.querySelector(".ed-opsi"), { html, bankId, compact: true, placeholder: `Opsi ${L}`, onChange: markDirty }) });
+          });
+          box.onchange = (e) => {
+            if (e.target.name !== "kunci") return;
+            box.querySelectorAll(".opsi-item").forEach((it) => it.classList.toggle("kunci", it.querySelector("input").checked));
+            markDirty();
+          };
+        } else if (t === "benar_salah") {
+          const items = cur.opsi?.length ? cur.opsi : [{ kode: "1", teks: "" }, { kode: "2", teks: "" }, { kode: "3", teks: "" }];
+          box.innerHTML = `<label class="lbl" style="font-weight:700;font-size:0.85rem;display:block;margin-bottom:6px">
+            Pernyataan — tentukan <b>Benar</b> atau <b>Salah</b> untuk setiap pernyataan</label>
+            <div id="bsList" style="display:flex;flex-direction:column;gap:10px"></div>
+            <button type="button" class="btn btn-ghost btn-sm" id="bsAdd" style="margin-top:10px">+ Pernyataan</button>`;
+          const listEl = box.querySelector("#bsList");
+          const addRow = (teks = "", val = null) => {
+            const row = document.createElement("div");
+            row.className = "bs-item";
+            row.innerHTML = `<b></b><div class="ed-bs"></div>
+              <div class="bs-toggle"><button type="button" data-v="B">Benar</button><button type="button" data-v="S">Salah</button></div>
+              <button type="button" class="btn btn-sm btn-ghost" data-rm title="Hapus pernyataan">✕</button>`;
+            listEl.appendChild(row);
+            const entry = { row, val, e: CBT_EDITOR.create(row.querySelector(".ed-bs"), { html: teks, bankId, compact: true, placeholder: "Tulis pernyataan", onChange: markDirty }) };
+            const paint = () => row.querySelectorAll(".bs-toggle button").forEach((b) => b.classList.toggle("on", b.dataset.v === entry.val));
+            row.querySelector(".bs-toggle").onclick = (e) => {
+              const v = e.target.closest("button")?.dataset.v;
+              if (!v) return;
+              entry.val = v;
+              paint();
+              markDirty();
+            };
+            row.querySelector("[data-rm]").onclick = () => {
+              if (ed.bs.length <= 1) return toast("Minimal satu pernyataan.", true);
+              ed.bs = ed.bs.filter((x) => x !== entry);
+              row.remove();
+              numberBs();
+              markDirty();
+            };
+            paint();
+            ed.bs.push(entry);
+            numberBs();
+          };
+          const numberBs = () => ed.bs.forEach((x, i) => (x.row.querySelector("b").textContent = i + 1));
+          items.forEach((o) => addRow(o.teks, cur.kunci?.[o.kode] || null));
+          box.querySelector("#bsAdd").onclick = () => {
+            addRow();
+            markDirty();
+          };
+        } else if (t === "isian") {
+          const ans = Array.isArray(cur.kunci) ? cur.kunci.join("; ") : "";
+          box.innerHTML = `<div class="field"><label for="sIsian">Jawaban yang benar <span class="req">*</span></label>
+            <input class="field-input" id="sIsian" value="${esc(ans)}" placeholder="contoh: Jakarta; DKI Jakarta" autocomplete="off" />
+            <small>Pisahkan dengan titik koma ( ; ) bila ada beberapa jawaban yang diterima. Huruf besar/kecil dan spasi berlebih diabaikan saat menilai.</small></div>`;
+          box.querySelector("#sIsian").oninput = markDirty;
+        } else {
+          box.innerHTML = `<label class="lbl" style="font-weight:700;font-size:0.85rem;display:block;margin-bottom:6px">
+            Kunci / pedoman penilaian <small style="font-weight:400;color:var(--text-muted)">(opsional, hanya terlihat guru saat menilai)</small></label><div id="edPed"></div>`;
+          ed.pedoman = CBT_EDITOR.create(box.querySelector("#edPed"), {
+            html: cur.kunci?.pedoman || "",
+            bankId,
+            placeholder: "Poin-poin jawaban yang diharapkan dan skornya",
+            onChange: markDirty
+          });
+        }
+      }
+
+      function markDirty() {
+        dirty = true;
+        const d = page.querySelector("#dirty");
+        if (d) d.innerHTML = `<span class="dirty-dot" title="Belum disimpan"></span>`;
+      }
+
+      // baca isian form ke cur
+      function collect() {
+        cur.pertanyaan = ed.q.get();
+        cur.bobot = Number(page.querySelector("#sBobot").value) || 0;
+        const t = cur.tipe;
+        if (t === "pg" || t === "pg_kompleks") {
+          cur.opsi = ed.opsi.map(({ L, e }) => ({ kode: L, teks: e.get() }));
+          const checked = [...page.querySelectorAll('#answerBox input[name="kunci"]:checked')].map((i) => i.value);
+          cur.kunci = t === "pg" ? checked[0] || null : checked;
+        } else if (t === "benar_salah") {
+          cur.opsi = ed.bs.map((x, i) => ({ kode: String(i + 1), teks: x.e.get() }));
+          cur.kunci = Object.fromEntries(ed.bs.map((x, i) => [String(i + 1), x.val]).filter(([, v]) => v));
+        } else if (t === "isian") {
+          cur.opsi = [];
+          cur.kunci = page.querySelector("#sIsian").value.split(";").map((s) => s.trim()).filter(Boolean);
+        } else {
+          cur.opsi = [];
+          const p = ed.pedoman.get();
+          cur.kunci = p ? { pedoman: p } : null;
+        }
+      }
+
+      function validate() {
+        if (ed.q.isEmpty()) return "Pertanyaan masih kosong.";
+        const t = cur.tipe;
+        if (t === "pg" || t === "pg_kompleks") {
+          const empty = ed.opsi.filter(({ e }) => e.isEmpty()).map(({ L }) => L);
+          if (empty.length) return `Opsi ${empty.join(", ")} masih kosong.`;
+          if (t === "pg" && !cur.kunci) return "Pilih huruf jawaban yang benar.";
+          if (t === "pg_kompleks" && cur.kunci.length < 1) return "Centang minimal satu jawaban yang benar.";
+        }
+        if (t === "benar_salah") {
+          if (ed.bs.some((x) => x.e.isEmpty())) return "Ada pernyataan yang masih kosong.";
+          if (ed.bs.some((x) => !x.val)) return "Tentukan Benar/Salah untuk setiap pernyataan.";
+        }
+        if (t === "isian" && !cur.kunci.length) return "Isi jawaban yang benar.";
+        if (cur.bobot <= 0) return "Bobot harus lebih dari 0.";
+        const busy = [ed.q, ...ed.opsi.map((o) => o.e), ...ed.bs.map((x) => x.e), ed.pedoman].some((e) => e?.isBusy());
+        if (busy) return "Tunggu, gambar masih diunggah.";
+        return "";
+      }
+
+      async function save({ quiet = false } = {}) {
+        if (saving) return false;
+        const errBox = page.querySelector("#formErr");
+        const wasNew = !cur.id;
+        await Promise.all([ed.q, ...ed.opsi.map((o) => o.e), ...ed.bs.map((x) => x.e), ed.pedoman].filter(Boolean).map((e) => e.flush()));
+        collect();
+        if (/<img[^>]+src="data:/i.test(JSON.stringify([cur.pertanyaan, cur.opsi, cur.kunci]))) {
+          errBox.textContent = "Ada gambar yang gagal diunggah. Coba hapus lalu sisipkan ulang gambarnya.";
+          errBox.classList.add("show");
+          return false;
+        }
+        const msg = validate();
+        errBox.textContent = msg;
+        errBox.classList.toggle("show", Boolean(msg));
+        if (msg) return false;
+
+        saving = true;
+        const data = { tipe: cur.tipe, pertanyaan: cur.pertanyaan, opsi: cur.opsi, kunci: cur.kunci, bobot: cur.bobot };
+        let res;
+        if (cur.id) {
+          res = await db.from("soal").update(data).eq("id", cur.id).select("*").single();
+        } else {
+          const nomor = (list[list.length - 1]?.nomor || 0) + 1;
+          res = await db.from("soal").insert({ ...data, bank_soal_id: bankId, nomor }).select("*").single();
+        }
+        saving = false;
+        if (res.error) {
+          errBox.textContent = friendlyError(res.error, "soal");
+          errBox.classList.add("show");
+          return false;
+        }
+        const i = list.findIndex((s) => s.id === res.data.id);
+        if (i >= 0) list[i] = res.data;
+        else list.push(res.data);
+        cur = structuredClone(res.data);
+        dirty = false;
+        const d = page.querySelector("#dirty");
+        if (d) d.innerHTML = "";
+        if (!quiet) toast(`Soal nomor ${list.findIndex((s) => s.id === cur.id) + 1} disimpan.`);
+        if (wasNew) buildForm(); // judul & tombol ↑ ↓ Hapus untuk soal yang sekarang sudah tersimpan
+        renderNums();
+        return true;
+      }
+
+      async function saveNext() {
+        if (!(await save({ quiet: true }))) return;
+        const i = list.findIndex((s) => s.id === cur.id);
+        toast(`Soal nomor ${i + 1} disimpan.`);
+        open(i + 1 < list.length ? i + 1 : -1);
+      }
+
+      async function renumber(ids) {
+        const { error } = await db.rpc("atur_nomor_soal", { p_bank: bankId, p_ids: ids });
+        if (error) throw new Error(friendlyError(error, "soal"));
+        const { data } = await db.from("soal").select("*").eq("bank_soal_id", bankId).order("nomor");
+        list = data || [];
+      }
+
+      async function removeSoal() {
+        const i = list.findIndex((s) => s.id === cur.id);
+        const ok = await confirmDialog({ title: `Hapus soal nomor ${i + 1}?`, message: "Soal ini dihapus permanen dan nomor soal berikutnya bergeser naik.", okText: "Hapus Soal" });
+        if (!ok) return;
+        const { error } = await db.from("soal").delete().eq("id", cur.id);
+        if (error) return toast(/foreign key|violates/i.test(error.message) ? "Soal ini sudah punya jawaban siswa, tidak bisa dihapus." : friendlyError(error, "soal"), true);
+        try {
+          await renumber(list.filter((s) => s.id !== cur.id).map((s) => s.id));
+        } catch (err) {
+          toast(err.message, true);
+        }
+        dirty = false;
+        toast("Soal dihapus.");
+        open(Math.min(i, list.length - 1));
+      }
+
+      async function move(dir) {
+        if (dirty && !(await save({ quiet: true }))) return;
+        const i = list.findIndex((s) => s.id === cur.id);
+        const j = i + dir;
+        if (j < 0 || j >= list.length) return;
+        const ids = list.map((s) => s.id);
+        [ids[i], ids[j]] = [ids[j], ids[i]];
+        try {
+          await renumber(ids);
+          open(j);
+          toast(`Soal dipindah ke nomor ${j + 1}.`);
+        } catch (err) {
+          toast(err.message, true);
+        }
+      }
+
+      // ------------------------------------------------------ lihat semua
+      document.getElementById("previewBtn").onclick = async () => {
+        if (dirty) await save({ quiet: true });
+        const m = createModal();
+        m.el.querySelector(".modal").classList.add("modal-wide");
+        m.head.textContent = `${bank.kode} — ${list.length} soal`;
+        m.body.innerHTML = list.length
+          ? list
+              .map((s, i) => {
+                let ans = "";
+                if (s.tipe === "pg" || s.tipe === "pg_kompleks") {
+                  const keys = Array.isArray(s.kunci) ? s.kunci : [s.kunci];
+                  ans = s.opsi.map((o) => `<div style="display:flex;gap:8px;margin:4px 0;${keys.includes(o.kode) ? "color:#15803d;font-weight:700" : ""}"><b>${o.kode}.</b><div class="soal-html" data-h="opsi" data-s="${i}" data-k="${o.kode}"></div></div>`).join("");
+                } else if (s.tipe === "benar_salah") {
+                  ans = s.opsi.map((o) => `<div style="display:flex;gap:8px;margin:4px 0"><b>${o.kode}.</b><div class="soal-html" style="flex:1" data-h="opsi" data-s="${i}" data-k="${o.kode}"></div><span class="badge ${s.kunci?.[o.kode] === "B" ? "badge-success" : "badge-danger"}">${s.kunci?.[o.kode] === "B" ? "Benar" : s.kunci?.[o.kode] === "S" ? "Salah" : "?"}</span></div>`).join("");
+                } else if (s.tipe === "isian") {
+                  ans = `<div style="color:#15803d"><b>Jawaban:</b> ${esc((s.kunci || []).join(" / "))}</div>`;
+                } else {
+                  ans = s.kunci?.pedoman ? `<div style="color:var(--text-muted)"><b>Pedoman:</b><div class="soal-html" data-h="ped" data-s="${i}"></div></div>` : "";
+                }
+                return `<div style="padding:12px 0;border-bottom:1px solid var(--border)">
+                  <div style="display:flex;gap:10px"><b>${i + 1}.</b><div style="flex:1">
+                    <div class="soal-html" data-h="q" data-s="${i}"></div>
+                    <div style="margin-top:6px">${ans}</div>
+                    <small style="color:var(--text-muted)">${esc(TIPE[s.tipe])} • bobot ${s.bobot}</small>
+                  </div></div></div>`;
+              })
+              .join("")
+          : `<div class="table-state">Belum ada soal.</div>`;
+        m.foot.innerHTML = `<button type="button" class="btn btn-solid" data-act="close">Tutup</button>`;
+        m.foot.querySelector("button").onclick = () => {
+          m.close();
+          setTimeout(() => m.el.remove(), 300);
+        };
+        m.open();
+        m.body.querySelectorAll("[data-h]").forEach((el) => {
+          const s = list[Number(el.dataset.s)];
+          const html = el.dataset.h === "q" ? s.pertanyaan : el.dataset.h === "ped" ? s.kunci?.pedoman : s.opsi.find((o) => o.kode === el.dataset.k)?.teks;
+          CBT_EDITOR.render(el, html || "");
+        });
+      };
+
+      document.addEventListener("keydown", (e) => {
+        if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === "s") {
+          e.preventDefault();
+          if (cur) save();
+        }
+      });
+      window.addEventListener("beforeunload", (e) => {
+        if (dirty) e.preventDefault();
+      });
+
+      load();
+    })();
+  </script>
+</body>
+</html>

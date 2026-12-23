@@ -1,0 +1,367 @@
+<!DOCTYPE html>
+<html lang="id">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
+  <meta name="theme-color" content="#0f766e" id="themeColorMeta" />
+  <title>Bank Soal — CBT MA Al-Irfaniyyah</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:wght@400;500;600;700;800&display=swap" rel="stylesheet" />
+  <link rel="stylesheet" href="/assets/app.css?v=7" />
+</head>
+<body data-roles="operator,guru" data-page-title="Bank Soal">
+  <main class="content">
+    <section class="page-card">
+      <div class="page-card-head">
+        <div>
+          <h2>Bank Soal</h2>
+          <p id="subtitle">Kumpulan soal per mapel dan kelas. Klik <b>✏️ Soal</b> untuk menulis soalnya.</p>
+        </div>
+        <div class="toolbar">
+          <input type="search" class="search-input" id="search" placeholder="Cari kode, mapel..." aria-label="Cari" />
+          <select class="field-input filter-select" id="fPeriode" aria-label="Semester"></select>
+          <select class="field-input filter-select" id="fGuru" aria-label="Guru" hidden></select>
+          <button type="button" class="btn btn-ghost" id="reloadBtn" title="Muat ulang">↻</button>
+          <button type="button" class="btn btn-solid" id="addBtn">+ Bank Soal</button>
+        </div>
+      </div>
+      <div class="data-table-wrap">
+        <table class="data-table">
+          <thead><tr id="headRow"></tr></thead>
+          <tbody id="body"></tbody>
+        </table>
+      </div>
+      <div class="table-foot" id="foot"></div>
+    </section>
+  </main>
+
+  <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
+  <script src="/supabase-config.js"></script>
+  <script src="/supabase-client.js"></script>
+  <script src="/layout.js?v=6"></script>
+  <script src="/assets/crud.js?v=6"></script>
+  <script src="/assets/multiselect.js?v=1"></script>
+  <script src="/assets/editor.js?v=1"></script>
+  <script>
+    (() => {
+      if (!window.CBT_LAYOUT?.pageAllowed) return;
+      const db = CBT_AUTH.db;
+      const { toast, confirmDialog, createModal, friendlyError, esc } = CBT_CRUD;
+      const role = CBT_LAYOUT.role;
+      const isOp = role === "operator";
+
+      const tbody = document.getElementById("body");
+      const foot = document.getElementById("foot");
+      const search = document.getElementById("search");
+      const fPeriode = document.getElementById("fPeriode");
+      const fGuru = document.getElementById("fGuru");
+      const modal = createModal();
+      const semLabel = (p) => `${p.tahun} ${p.semester === 1 ? "Ganjil" : "Genap"}`;
+      const tingkatLabel = { 10: "X", 11: "XI", 12: "XII" };
+      const fmtTime = (iso) => (iso ? new Date(iso).toLocaleString("id-ID", { dateStyle: "medium", timeStyle: "short" }) : "-");
+
+      const M = { periode: [], mapel: [], kelas: [], guru: [], mengajar: [] };
+      let myGuruId = null;
+      let rows = [];
+
+      const must = ({ data, error }, what) => {
+        if (error) throw new Error(friendlyError(error, what));
+        return data;
+      };
+
+      document.getElementById("headRow").innerHTML = `
+        <th class="col-no">No</th><th>Kode</th><th>Mata Pelajaran</th>${isOp ? "<th>Guru</th>" : ""}
+        <th>Kelas</th><th>Jumlah Soal</th><th>Status</th><th>Diubah</th><th class="col-actions">Aksi</th>`;
+      const COLS = isOp ? 9 : 8;
+
+      async function init() {
+        tbody.innerHTML = `<tr><td colspan="${COLS}" class="table-state">Memuat data...</td></tr>`;
+        try {
+          if (!isOp) {
+            const { data: u } = await db.auth.getUser();
+            const p = must(await db.from("profil").select("guru_id").eq("id", u.user.id).maybeSingle(), "profil");
+            myGuruId = p?.guru_id;
+            if (!myGuruId) throw new Error("Akun ini belum terhubung ke data guru. Hubungi operator.");
+          }
+          const [per, mapel, kelas, guru] = await Promise.all([
+            db.from("periode").select("*").order("tahun", { ascending: false }).order("semester", { ascending: false }),
+            db.from("mapel").select("id, kode, nama").order("nama"),
+            db.from("kelas").select("id, nama, tingkat").order("tingkat").order("nama"),
+            isOp ? db.from("guru").select("id, nama, aktif").order("nama") : Promise.resolve({ data: [] })
+          ]);
+          M.periode = must(per, "periode");
+          M.mapel = must(mapel, "mapel");
+          M.kelas = must(kelas, "kelas");
+          M.guru = must(guru, "guru");
+          M.aktif = M.periode.find((p) => p.aktif);
+          if (!M.aktif) throw new Error("Belum ada periode aktif. Operator perlu mengatur Tahun Pelajaran.");
+          fPeriode.innerHTML = M.periode.map((p) => `<option value="${p.id}" ${p.aktif ? "selected" : ""}>${esc(semLabel(p))}${p.aktif ? " (aktif)" : ""}</option>`).join("");
+          if (isOp) {
+            fGuru.hidden = false;
+            fGuru.innerHTML = `<option value="">Semua guru</option>` + M.guru.map((g) => `<option value="${g.id}">${esc(g.nama)}</option>`).join("");
+          } else {
+            M.mengajar = must(
+              await db.from("mengajar").select("mapel_id, kelas_ids").eq("periode_id", M.aktif.id).eq("guru_id", myGuruId),
+              "mengajar"
+            );
+          }
+          await load();
+        } catch (err) {
+          tbody.innerHTML = `<tr><td colspan="${COLS}" class="table-state">${esc(err.message)}</td></tr>`;
+        }
+      }
+
+      async function load() {
+        tbody.innerHTML = `<tr><td colspan="${COLS}" class="table-state">Memuat bank soal...</td></tr>`;
+        const { data, error } = await db
+          .from("bank_soal")
+          .select("*, mapel(kode, nama), guru(nama), soal(tipe)")
+          .eq("periode_id", Number(fPeriode.value))
+          .order("diubah", { ascending: false });
+        if (error) {
+          tbody.innerHTML = `<tr><td colspan="${COLS}" class="table-state">${esc(friendlyError(error, "bank soal"))}</td></tr>`;
+          return;
+        }
+        rows = data;
+        render();
+      }
+
+      const kelasNames = (ids) => (ids || []).map((id) => M.kelas.find((k) => k.id === id)?.nama).filter(Boolean);
+
+      function render() {
+        const q = search.value.trim().toLowerCase();
+        const g = fGuru.value;
+        const shown = rows.filter(
+          (r) =>
+            (!g || String(r.guru_id) === g) &&
+            (!q || `${r.kode} ${r.nama || ""} ${r.mapel?.nama || ""} ${r.guru?.nama || ""}`.toLowerCase().includes(q))
+        );
+        if (!rows.length) {
+          tbody.innerHTML = `<tr><td colspan="${COLS}" class="table-state">Belum ada bank soal di semester ini. Klik <b>+ Bank Soal</b> untuk membuat.</td></tr>`;
+        } else if (!shown.length) {
+          tbody.innerHTML = `<tr><td colspan="${COLS}" class="table-state">Tidak ada bank soal yang cocok.</td></tr>`;
+        } else {
+          tbody.innerHTML = shown
+            .map((r, i) => {
+              const essay = r.soal.filter((s) => s.tipe === "essay").length;
+              const obj = r.soal.length - essay;
+              const kn = kelasNames(r.kelas_ids);
+              return `<tr>
+                <td class="col-no">${i + 1}</td>
+                <td><b class="mono">${esc(r.kode)}</b>${r.nama ? `<br><small style="color:var(--text-muted)">${esc(r.nama)}</small>` : ""}</td>
+                <td>${esc(r.mapel?.nama || "-")}</td>
+                ${isOp ? `<td>${esc(r.guru?.nama || "-")}</td>` : ""}
+                <td>${esc(tingkatLabel[r.tingkat] || r.tingkat)}${kn.length ? ` <small style="color:var(--text-muted)">(${kn.length} kelas)</small>` : ""}</td>
+                <td>${r.soal.length ? `<b>${obj}</b> objektif${essay ? ` · <b>${essay}</b> essay` : ""}` : `<span style="color:var(--text-muted)">Belum ada</span>`}</td>
+                <td>${r.status === "siap" ? `<span class="badge badge-success">Siap</span>` : `<span class="badge badge-muted">Draft</span>`}</td>
+                <td><small>${esc(fmtTime(r.diubah))}</small></td>
+                <td class="col-actions"><div class="row-actions">
+                  <a class="btn btn-sm btn-solid" style="text-decoration:none" href="/soal.html?bank=${r.id}">✏️ Soal</a>
+                  <button type="button" class="btn btn-sm btn-icon-edit" data-edit="${r.id}">Edit</button>
+                  <button type="button" class="btn btn-sm btn-icon-del" data-del="${r.id}">Hapus</button>
+                </div></td>
+              </tr>`;
+            })
+            .join("");
+        }
+        const total = rows.reduce((n, r) => n + r.soal.length, 0);
+        foot.textContent = `${shown.length} bank soal • ${total} soal`;
+      }
+
+      // --------------------------------------------------------------- form
+      function mapelOptions(guruId) {
+        if (isOp) return M.mapel;
+        const ids = new Set(M.mengajar.map((m) => m.mapel_id));
+        return M.mapel.filter((m) => ids.has(m.id));
+      }
+
+      function kelasOptions(mapelId, tingkat) {
+        let list = M.kelas.filter((k) => String(k.tingkat) === String(tingkat));
+        if (!isOp) {
+          const ajar = M.mengajar.find((m) => String(m.mapel_id) === String(mapelId));
+          const ids = new Set(ajar?.kelas_ids || []);
+          list = list.filter((k) => ids.has(k.id));
+        }
+        return list;
+      }
+
+      function tingkatOptions(mapelId) {
+        const all = [...new Set(M.kelas.map((k) => k.tingkat))];
+        if (isOp) return all.length ? all : [10, 11, 12];
+        const ajar = M.mengajar.find((m) => String(m.mapel_id) === String(mapelId));
+        const t = [...new Set(M.kelas.filter((k) => (ajar?.kelas_ids || []).includes(k.id)).map((k) => k.tingkat))];
+        return t.length ? t : all;
+      }
+
+      function openForm(row = null) {
+        if (Number(fPeriode.value) !== M.aktif.id && !row) {
+          fPeriode.value = M.aktif.id;
+          load();
+        }
+        const mapelList = mapelOptions();
+        if (!mapelList.length) {
+          return confirmDialog({
+            title: "Belum ada mapel yang diampu",
+            message: isOp
+              ? "Tambahkan dulu mata pelajaran di Data Umum → Mata Pelajaran."
+              : `Operator belum mengatur mapel yang kamu ajar di semester ${esc(semLabel(M.aktif))}. Minta operator mengisinya di Data Umum → Guru → 🎓 Jabatan.`,
+            okText: "Mengerti",
+            danger: false
+          });
+        }
+        modal.head.textContent = row ? "Edit bank soal" : "Bank soal baru";
+        modal.body.innerHTML = `<form novalidate>
+          ${isOp
+            ? `<div class="field"><label for="bGuru">Guru pembuat <span class="req">*</span></label>
+                 <select class="field-input" id="bGuru"><option value="">Pilih guru</option>
+                 ${M.guru.filter((g) => g.aktif || g.id === row?.guru_id).map((g) => `<option value="${g.id}" ${g.id === row?.guru_id ? "selected" : ""}>${esc(g.nama)}</option>`).join("")}
+                 </select></div>`
+            : ""}
+          <div class="field"><label for="bMapel">Mata pelajaran <span class="req">*</span></label>
+            <select class="field-input" id="bMapel"><option value="">Pilih mapel</option>
+            ${mapelList.map((m) => `<option value="${m.id}" ${m.id === row?.mapel_id ? "selected" : ""}>${esc(m.nama)}</option>`).join("")}
+            </select></div>
+          <div class="soal-row">
+            <div class="field"><label for="bTingkat">Tingkat <span class="req">*</span></label>
+              <select class="field-input" id="bTingkat"></select></div>
+            <div class="field"><label for="bOpsi">Jumlah opsi PG</label>
+              <select class="field-input" id="bOpsi">
+                ${[5, 4, 3].map((n) => `<option value="${n}" ${n === (row?.jumlah_opsi || 5) ? "selected" : ""}>${n} opsi (A–${"ABCDE"[n - 1]})</option>`).join("")}
+              </select></div>
+          </div>
+          <div class="field"><label>Kelas sasaran</label><div id="bKelas"></div>
+            <small>Kosongkan bila berlaku untuk semua kelas di tingkat ini.</small></div>
+          <div class="field"><label for="bKode">Kode bank soal <span class="req">*</span></label>
+            <input class="field-input mono" id="bKode" value="${esc(row?.kode || "")}" placeholder="contoh: MTK-X-PAS" autocomplete="off" />
+            <small>Dipakai untuk memilih bank soal saat membuat jadwal ujian. Harus unik di semester ini.</small></div>
+          <div class="field"><label for="bNama">Keterangan</label>
+            <input class="field-input" id="bNama" value="${esc(row?.nama || "")}" placeholder="contoh: Penilaian Akhir Semester Ganjil" /></div>
+          ${row
+            ? `<div class="field"><label for="bStatus">Status</label>
+                 <select class="field-input" id="bStatus">
+                   <option value="draft" ${row.status === "draft" ? "selected" : ""}>Draft (masih disusun)</option>
+                   <option value="siap" ${row.status === "siap" ? "selected" : ""}>Siap dipakai ujian</option>
+                 </select></div>`
+            : ""}
+          <div class="form-error" role="alert"></div>
+        </form>`;
+        modal.foot.innerHTML = `<button type="button" class="btn btn-ghost" data-act="cancel">Batal</button>
+          <button type="button" class="btn btn-solid" data-act="save">${row ? "Simpan" : "Buat & Tulis Soal"}</button>`;
+        modal.open();
+
+        const f = (id) => modal.body.querySelector(id);
+        const err = f(".form-error");
+        let kelasMs = null;
+        let kodeTouched = Boolean(row);
+
+        function refreshTingkat() {
+          const opts = tingkatOptions(f("#bMapel").value);
+          const cur = f("#bTingkat").value || row?.tingkat;
+          f("#bTingkat").innerHTML = opts.map((t) => `<option value="${t}" ${String(t) === String(cur) ? "selected" : ""}>${tingkatLabel[t] || t}</option>`).join("");
+          refreshKelas();
+        }
+        function refreshKelas() {
+          const list = kelasOptions(f("#bMapel").value, f("#bTingkat").value);
+          const keep = kelasMs ? kelasMs.get() : (row?.kelas_ids || []).map(String);
+          kelasMs = CBT_MULTI.create(f("#bKelas"), {
+            options: list.map((k) => ({ value: k.id, label: k.nama })),
+            value: keep,
+            placeholder: list.length ? "Semua kelas di tingkat ini" : "Tidak ada kelas di tingkat ini"
+          });
+          suggestKode();
+        }
+        function suggestKode() {
+          if (kodeTouched) return;
+          const m = M.mapel.find((x) => String(x.id) === f("#bMapel").value);
+          if (!m) return;
+          f("#bKode").value = `${m.kode}-${tingkatLabel[f("#bTingkat").value] || f("#bTingkat").value}-${M.aktif.semester === 1 ? "GJL" : "GNP"}`.toUpperCase();
+        }
+        f("#bMapel").onchange = refreshTingkat;
+        f("#bTingkat").onchange = () => {
+          kelasMs = null;
+          refreshKelas();
+        };
+        f("#bKode").oninput = () => (kodeTouched = true);
+        refreshTingkat();
+        modal.foot.querySelector('[data-act="cancel"]').onclick = modal.close;
+
+        const saveBtn = modal.foot.querySelector('[data-act="save"]');
+        saveBtn.onclick = async () => {
+          err.classList.remove("show");
+          const show = (t) => {
+            err.textContent = t;
+            err.classList.add("show");
+          };
+          const payload = {
+            mapel_id: Number(f("#bMapel").value) || null,
+            tingkat: Number(f("#bTingkat").value) || null,
+            kelas_ids: kelasMs.get().map(Number),
+            jumlah_opsi: Number(f("#bOpsi").value),
+            kode: f("#bKode").value.trim().toUpperCase().replace(/\s+/g, "-"),
+            nama: f("#bNama").value.trim() || null
+          };
+          if (isOp) payload.guru_id = Number(f("#bGuru").value) || null;
+          if (row) payload.status = f("#bStatus").value;
+          if (isOp && !payload.guru_id) return show("Pilih guru pembuat.");
+          if (!payload.mapel_id) return show("Pilih mata pelajaran.");
+          if (!payload.tingkat) return show("Pilih tingkat.");
+          if (!payload.kode) return show("Kode bank soal wajib diisi.");
+          saveBtn.disabled = true;
+          let res;
+          if (row) {
+            res = await db.from("bank_soal").update(payload).eq("id", row.id).select("id").single();
+          } else {
+            res = await db
+              .from("bank_soal")
+              .insert({ ...payload, periode_id: M.aktif.id, guru_id: isOp ? payload.guru_id : myGuruId })
+              .select("id")
+              .single();
+          }
+          saveBtn.disabled = false;
+          if (res.error) {
+            return show(/bank_soal_kode_unik|duplicate/i.test(res.error.message) ? `Kode ${payload.kode} sudah dipakai di semester ini.` : friendlyError(res.error, "bank soal"));
+          }
+          modal.close();
+          if (row) {
+            toast("Bank soal diperbarui.");
+            load();
+          } else {
+            location.href = `/soal.html?bank=${res.data.id}`;
+          }
+        };
+      }
+
+      async function remove(row) {
+        const ok = await confirmDialog({
+          title: "Hapus bank soal?",
+          message: `<b>${esc(row.kode)}</b> beserta <b>${row.soal.length} soal</b> dan gambarnya akan dihapus permanen.`,
+          okText: "Hapus"
+        });
+        if (!ok) return;
+        const { error } = await db.from("bank_soal").delete().eq("id", row.id);
+        if (error) return toast(/foreign key|violates/i.test(error.message) ? "Bank soal ini sudah dipakai di jadwal ujian, tidak bisa dihapus." : friendlyError(error, "bank soal"), true);
+        CBT_EDITOR.removeBankImages(row.id).catch(() => {});
+        toast("Bank soal dihapus.");
+        load();
+      }
+
+      tbody.addEventListener("click", (e) => {
+        const b = e.target.closest("button");
+        if (!b) return;
+        const row = rows.find((r) => String(r.id) === (b.dataset.edit || b.dataset.del));
+        if (!row) return;
+        if (b.dataset.edit) openForm(row);
+        else remove(row);
+      });
+      search.addEventListener("input", render);
+      fGuru.addEventListener("change", render);
+      fPeriode.addEventListener("change", load);
+      document.getElementById("reloadBtn").onclick = load;
+      document.getElementById("addBtn").onclick = () => openForm();
+
+      init();
+    })();
+  </script>
+</body>
+</html>

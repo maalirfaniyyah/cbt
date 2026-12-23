@@ -1,6 +1,6 @@
 // A-CBT — impor soal dari Excel ke satu bank soal (halaman soal.html).
 // Template sederhana: SATU sheet, satu baris = satu soal:
-//   No | Jenis | Pertanyaan | Opsi A..E | Kunci | Skor
+//   No | Jenis | Pertanyaan | Opsi A..E | Kunci
 // Jenis: PG, PGK, BS, JODOH, ISIAN, ESSAY (kosong = PG).
 // Gambar tidak ikut dari Excel: sisipkan lewat editor setelah impor.
 // Butuh: supabase-client.js (CBT_AUTH), crud.js (CBT_CRUD), komposisi.js (CBT_KOMP).
@@ -9,7 +9,7 @@
   const OPSI = "ABCDE".split("");
   const ORDER = ["pg", "pg_kompleks", "benar_salah", "menjodohkan", "isian", "essay"];
   const KODE_JENIS = { pg: "PG", pg_kompleks: "PGK", benar_salah: "BS", menjodohkan: "JODOH", isian: "ISIAN", essay: "ESSAY" };
-  const HEAD = ["No", "Jenis", "Pertanyaan", "Opsi A", "Opsi B", "Opsi C", "Opsi D", "Opsi E", "Kunci", "Skor"];
+  const HEAD = ["No", "Jenis", "Pertanyaan", "Opsi A", "Opsi B", "Opsi C", "Opsi D", "Opsi E", "Kunci"];
 
   let xlsxPromise = null;
   function loadXlsx() {
@@ -43,7 +43,6 @@
     if (k.startsWith("jenis") || k.startsWith("tipe")) return "jenis";
     if (k.startsWith("pertanyaan") || k === "soal") return "q";
     if (k.startsWith("kunci") || k.startsWith("jawabanbenar")) return "kunci";
-    if (k.startsWith("skor") || k.startsWith("bobot")) return "skor";
     const m = k.match(/^(?:opsi|pilihan)?([a-e])$/);
     if (m) return `opsi_${m[1].toUpperCase()}`;
     return null;
@@ -135,10 +134,6 @@
     } else {
       const ped = get("kunci");
       soal.kunci = ped ? { pedoman: toHtml(ped) } : null;
-      const skorTxt = get("skor");
-      const skor = skorTxt === "" ? 1 : Number(skorTxt.replace(",", "."));
-      if (!(skor > 0)) errors.push(`Skor "${skorTxt}" harus angka lebih dari 0`);
-      soal.bobot = skor > 0 ? skor : 1;
     }
     return { soal, errors };
   }
@@ -186,12 +181,12 @@
     const set = CBT_KOMP.isSet(bank.komposisi);
     const pad = (arr) => [...arr, ...Array(5 - arr.length).fill("")];
     const contoh = {
-      pg: ["Hasil dari 2 + 3 x 4 adalah ...", ...pad(["14", "20", "24", "10", "9"].slice(0, n)), "A", ""],
-      pg_kompleks: ["Manakah yang termasuk bilangan prima?", ...pad(["2", "4", "7", "9", "11"].slice(0, n)), n >= 5 ? "A,C,E" : "A,C", ""],
-      benar_salah: ["Tentukan benar atau salah pernyataan berikut.", "Matahari terbit dari timur", "1 jam = 100 menit", "Air mendidih pada suhu 100 °C", "", "", "B,S,B", ""],
-      menjodohkan: ["Pasangkan provinsi dengan ibukotanya.", "Jawa Barat = Bandung", "Jawa Tengah = Semarang", "Jawa Timur = Surabaya", "= Serang", "", "", ""],
-      isian: ["Ibukota negara Indonesia adalah ...", "", "", "", "", "", "Jakarta; DKI Jakarta", ""],
-      essay: ["Jelaskan proses terjadinya hujan!", "", "", "", "", "", "Penguapan, kondensasi, presipitasi", 5]
+      pg: ["Hasil dari 2 + 3 x 4 adalah ...", ...pad(["14", "20", "24", "10", "9"].slice(0, n)), "A"],
+      pg_kompleks: ["Manakah yang termasuk bilangan prima?", ...pad(["2", "4", "7", "9", "11"].slice(0, n)), n >= 5 ? "A,C,E" : "A,C"],
+      benar_salah: ["Tentukan benar atau salah pernyataan berikut.", "Matahari terbit dari timur", "1 jam = 100 menit", "Air mendidih pada suhu 100 °C", "", "", "B,S,B"],
+      menjodohkan: ["Pasangkan provinsi dengan ibukotanya.", "Jawa Barat = Bandung", "Jawa Tengah = Semarang", "Jawa Timur = Surabaya", "= Serang", "", ""],
+      isian: ["Ibukota negara Indonesia adalah ...", "", "", "", "", "", "Jakarta; DKI Jakarta"],
+      essay: ["Jelaskan proses terjadinya hujan!", "", "", "", "", "", "Penguapan, kondensasi, presipitasi"]
     };
     const tipes = ORDER.filter((t) => !set || komp[t].jml > 0);
     const rows = tipes.map((t, i) => [i + 1, KODE_JENIS[t], ...contoh[t]]);
@@ -202,7 +197,7 @@
       benar_salah: "BS = B/S urut pernyataan (B,S,B)",
       menjodohkan: 'JODOH = tulis "pernyataan = jawaban" di kolom opsi, kunci dikosongkan',
       isian: "ISIAN = jawaban benar, pisahkan ; bila lebih dari satu",
-      essay: "ESSAY = pedoman (boleh kosong), isi kolom Skor"
+      essay: "ESSAY = pedoman penilaian (boleh kosong)"
     };
     const top = [
       [`PETUNJUK SINGKAT — bank soal ${bank.kode} (lengkapnya lihat sheet "Petunjuk" di bawah)`],
@@ -212,7 +207,7 @@
       [""]
     ];
     const ws = XLSX.utils.aoa_to_sheet([...top, HEAD, ...rows]);
-    ws["!cols"] = [4, 8, 45, 22, 22, 22, 22, 22, 14, 6].map((wch) => ({ wch }));
+    ws["!cols"] = [4, 8, 45, 22, 22, 22, 22, 22, 18].map((wch) => ({ wch }));
     ws["!merges"] = top.slice(0, 4).map((_, r) => ({ s: { r, c: 0 }, e: { r, c: HEAD.length - 1 } }));
     const wb = XLSX.utils.book_new();
     XLSX.utils.book_append_sheet(wb, ws, "Soal");
@@ -233,7 +228,7 @@
       ["Pertanyaan", "Teks soal. Wajib diisi. Pindah baris di dalam sel: tekan Alt+Enter."],
       ["Opsi A - E", "Isinya tergantung jenis soal (lihat tabel C)."],
       ["Kunci", "Jawaban benar (lihat tabel C)."],
-      ["Skor", "Hanya untuk ESSAY: skor maksimal soal itu (kosong = 1)."],
+      ["", "Nilai tiap soal dihitung otomatis dari bobot % di komposisi bank soal (tidak perlu kolom skor)."],
       [""],
       ["C. CARA MENGISI TIAP JENIS SOAL"],
       ["Jenis", "Opsi A - E diisi", "Kunci diisi", "Contoh kunci"]
@@ -244,7 +239,7 @@
       benar_salah: ["BS", "Pernyataan (boleh 1 sampai 5)", "B atau S, urut sesuai pernyataan", "B,S,B"],
       menjodohkan: ["JODOH", 'Pasangan "pernyataan = jawaban". Pengecoh: "= jawaban"', "Tidak perlu diisi", "(kosong)"],
       isian: ["ISIAN", "Dikosongkan", "Jawaban benar; pisahkan ; bila lebih dari satu", "Jakarta; DKI Jakarta"],
-      essay: ["ESSAY", "Dikosongkan", "Pedoman penilaian (boleh kosong). Kolom Skor = skor maksimal", "Skor: 5"]
+      essay: ["ESSAY", "Dikosongkan", "Pedoman penilaian (boleh kosong)", "Penguapan, kondensasi, presipitasi"]
     };
     all.forEach((t) => help.push(rowsHelp[t]));
     help.push(
@@ -323,7 +318,7 @@
       if (s.tipe === "benar_salah" || s.tipe === "menjodohkan")
         return Object.entries(s.kunci || {}).map(([k, v]) => `${k}-${v}`).join(", ") || "-";
       if (s.tipe === "isian") return (s.kunci || []).join(" / ");
-      return `skor ${s.bobot}`;
+      return s.kunci?.pedoman ? "(ada pedoman)" : "-";
     };
 
     function summary(valid, mode) {

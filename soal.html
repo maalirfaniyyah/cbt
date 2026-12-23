@@ -242,6 +242,19 @@
         window.scrollTo({ top: 0, behavior: "smooth" });
       }
 
+      // nilai maksimal per soal = bobot % tipe ÷ target jumlah soal tipe itu (otomatis dari komposisi)
+      function nilaiPerSoal(t) {
+        if (!kompSet()) return null;
+        const k = CBT_KOMP.norm(bank.komposisi)[t];
+        return k.jml > 0 ? Math.round((k.bobot / k.jml) * 100) / 100 : null;
+      }
+      function paintNilai() {
+        const el = page.querySelector("#nilaiInfo");
+        if (!el) return;
+        const v = nilaiPerSoal(cur.tipe);
+        el.textContent = v === null ? "" : `Nilai maks soal ini: ${String(v).replace(".", ",")} (otomatis dari komposisi)`;
+      }
+
       // ---------------------------------------------------------------- form
       function buildForm() {
         const form = page.querySelector("#form");
@@ -252,9 +265,8 @@
             <div class="field" style="max-width:280px"><label for="sTipe">Tipe soal</label>
               <select class="field-input" id="sTipe">${tipeChoices()
                 .map(({ t, full }) => `<option value="${t}" ${t === cur.tipe ? "selected" : ""} ${full && t !== cur.tipe ? "disabled" : ""}>${TIPE[t]}${kompSet() ? ` (${countOf(t)}/${target(t)})` : ""}${full && t !== cur.tipe ? " — penuh" : ""}</option>`)
-                .join("")}</select></div>
-            <div class="field" id="bobotField" style="max-width:130px;min-width:100px" ${cur.tipe === "essay" ? "" : "hidden"}><label for="sBobot">Skor maks</label>
-              <input class="field-input" id="sBobot" type="number" min="0" step="0.5" value="${cur.bobot ?? 1}" title="Skor maksimal soal essay ini" /></div>
+                .join("")}</select>
+              <small id="nilaiInfo"></small></div>
           </div>
           <div><label class="lbl" style="font-weight:700;font-size:0.85rem;display:block;margin-bottom:6px">Pertanyaan</label><div id="edQ"></div></div>
           <div id="answerBox"></div>
@@ -292,11 +304,11 @@
             cur.kunci = null;
           } else if (cur.tipe === "pg" && Array.isArray(cur.kunci)) cur.kunci = cur.kunci[0] || null;
           else if (cur.tipe === "pg_kompleks" && typeof cur.kunci === "string") cur.kunci = [cur.kunci];
-          form.querySelector("#bobotField").hidden = cur.tipe !== "essay";
           buildAnswer();
+          paintNilai();
           markDirty();
         };
-        form.querySelector("#sBobot").oninput = markDirty;
+        paintNilai();
         form.querySelector(".soal-actions").onclick = (e) => {
           const act = e.target.closest("[data-act]")?.dataset.act;
           if (act === "save") save();
@@ -490,8 +502,8 @@
       function collect() {
         cur.pertanyaan = ed.q.get();
         const t = cur.tipe;
-        // bobot per butir hanya untuk essay (skor maks); tipe lain dinilai lewat bobot % komposisi
-        cur.bobot = t === "essay" ? Number(page.querySelector("#sBobot").value) || 0 : 1;
+        // nilai dihitung dari bobot % komposisi (dibagi rata per soal dalam tipe), bukan per butir
+        cur.bobot = 1;
         if (t === "pg" || t === "pg_kompleks") {
           cur.opsi = ed.opsi.map(({ L, e }) => ({ kode: L, teks: e.get() }));
           const checked = [...page.querySelectorAll('#answerBox input[name="kunci"]:checked')].map((i) => i.value);
@@ -537,7 +549,6 @@
           if (nopair.length) return `Pilih pasangan untuk pernyataan ${nopair.join(", ")}.`;
         }
         if (t === "isian" && !cur.kunci.length) return "Isi jawaban yang benar.";
-        if (cur.bobot <= 0) return "Skor maks harus lebih dari 0.";
         const busy = allEditors().some((e) => e.isBusy());
         if (busy) return "Tunggu, gambar masih diunggah.";
         return "";
@@ -676,7 +687,7 @@
                   <div style="display:flex;gap:10px"><b>${i + 1}.</b><div style="flex:1">
                     <div class="soal-html" data-h="q" data-s="${i}"></div>
                     <div style="margin-top:6px">${ans}</div>
-                    <small style="color:var(--text-muted)">${esc(TIPE[s.tipe])}${s.tipe === "essay" ? ` • skor maks ${s.bobot}` : ""}</small>
+                    <small style="color:var(--text-muted)">${esc(TIPE[s.tipe])}</small>
                   </div></div></div>`;
               })
               .join("")

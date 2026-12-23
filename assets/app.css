@@ -1796,3 +1796,180 @@ body.dark .tag.jab {
   margin-left: 6px;
   vertical-align: middle;
 }
+
+/* Komposisi bank soal */
+.bank-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(190px, 1fr));
+  gap: 12px 14px;
+}
+.bank-grid .bank-wide {
+  grid-column: 1 / -1;
+}
+.komp-title {
+  font-weight: 700;
+  font-size: 0.9rem;
+  margin-top: 4px;
+}
+.komp-title small {
+  font-weight: 400;
+  color: var(--text-muted);
+}
+.komp-grid {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 10px;
+}
+@media (max-width: 760px) {
+  .komp-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+}
+@media (max-width: 480px) {
+  .komp-grid { grid-template-columns: 1fr; }
+}
+.komp-card {
+  --k: 100, 116, 139;
+  border: 1px solid rgba(var(--k), 0.3);
+  background: rgba(var(--k), 0.07);
+  border-radius: 12px;
+  padding: 10px 12px;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  opacity: 0.8;
+  transition: opacity 0.15s, box-shadow 0.15s;
+}
+.komp-card.on {
+  opacity: 1;
+  box-shadow: 0 0 0 1px rgba(var(--k), 0.45);
+}
+.komp-card > b {
+  color: rgb(var(--k));
+  font-size: 0.85rem;
+}
+.komp-fields {
+  display: flex;
+  gap: 8px;
+}
+.komp-fields label {
+  flex: 1;
+  min-width: 0;
+  font-size: 0.75rem;
+  font-weight: 600;
+  color: var(--text-muted);
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
+}
+.komp-fields .field-input {
+  padding: 7px 9px;
+  width: 100%;
+  min-width: 0;
+}
+.field[hidden] {
+  display: none;
+}
+.komp-have {
+  font-size: 0.72rem;
+  color: var(--text-muted);
+}
+.k-pg { --k: 37, 99, 235; }
+.k-pgk { --k: 202, 138, 4; }
+.k-bs { --k: 124, 58, 237; }
+.k-jodoh { --k: 220, 38, 38; }
+.k-isian { --k: 22, 163, 74; }
+.k-essay { --k: 100, 116, 139; }
+.komp-total {
+  display: flex;
+  gap: 10px;
+}
+.komp-total > div {
+  flex: 1;
+  border: 1px solid var(--border);
+  border-radius: 12px;
+  padding: 8px 12px;
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  font-size: 0.85rem;
+}
+.komp-total b {
+  font-size: 1.15rem;
+}
+.komp-total .ok b { color: #16a34a; }
+.komp-total .bad b { color: #dc2626; }
+.komp-chips {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 3px;
+  margin-top: 3px;
+}
+.komp-chip {
+  --k: 100, 116, 139;
+  font-size: 0.68rem;
+  font-weight: 700;
+  padding: 1px 6px;
+  border-radius: 999px;
+  color: rgb(var(--k));
+  background: rgba(var(--k), 0.1);
+  border: 1px dashed rgba(var(--k), 0.45);
+  white-space: nowrap;
+}
+.komp-chip.ok {
+  border-style: solid;
+}
+.komp-chip.ok::after {
+  content: " ✓";
+}
+.komp-chip.over {
+  color: #dc2626;
+  border: 1px solid #dc2626;
+}
+.soal-nav .komp-chips {
+  margin: 8px 0 10px;
+}
+
+/* Menjodohkan */
+.jodoh-wrap {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 16px;
+}
+@media (max-width: 760px) {
+  .jodoh-wrap { grid-template-columns: 1fr; }
+}
+.jodoh-col h4 {
+  margin: 0 0 8px;
+  font-size: 0.85rem;
+}
+.jodoh-col h4 small {
+  font-weight: 400;
+  color: var(--text-muted);
+}
+.jodoh-item {
+  display: grid;
+  grid-template-columns: 26px 1fr auto;
+  gap: 8px;
+  align-items: start;
+  margin-bottom: 10px;
+}
+.jodoh-item > b {
+  padding-top: 9px;
+  text-align: center;
+}
+.jodoh-pair {
+  grid-column: 2 / 3;
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  font-size: 0.78rem;
+  color: var(--text-muted);
+}
+.jodoh-pair select {
+  width: auto;
+  padding: 4px 8px;
+}
+.jodoh-pair.set select {
+  border-color: #16a34a;
+  color: #15803d;
+  font-weight: 700;
+}

@@ -8,7 +8,7 @@
   <link rel="preconnect" href="https://fonts.googleapis.com" />
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
   <link href="https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:wght@400;500;600;700;800&display=swap" rel="stylesheet" />
-  <link rel="stylesheet" href="/assets/app.css?v=7" />
+  <link rel="stylesheet" href="/assets/app.css?v=8" />
 </head>
 <body data-roles="operator,guru" data-page-title="Bank Soal">
   <main class="content">
@@ -43,6 +43,7 @@
   <script src="/assets/crud.js?v=6"></script>
   <script src="/assets/multiselect.js?v=1"></script>
   <script src="/assets/editor.js?v=1"></script>
+  <script src="/assets/komposisi.js?v=1"></script>
   <script>
     (() => {
       if (!window.CBT_LAYOUT?.pageAllowed) return;
@@ -57,6 +58,7 @@
       const fPeriode = document.getElementById("fPeriode");
       const fGuru = document.getElementById("fGuru");
       const modal = createModal();
+      modal.el.querySelector(".modal").classList.add("modal-wide");
       const semLabel = (p) => `${p.tahun} ${p.semester === 1 ? "Ganjil" : "Genap"}`;
       const tingkatLabel = { 10: "X", 11: "XI", 12: "XII" };
       const fmtTime = (iso) => (iso ? new Date(iso).toLocaleString("id-ID", { dateStyle: "medium", timeStyle: "short" }) : "-");
@@ -107,6 +109,13 @@
             );
           }
           await load();
+          // dibuka dari editor soal: ?edit=<id> langsung membuka form komposisi
+          const editId = new URLSearchParams(location.search).get("edit");
+          if (editId) {
+            history.replaceState(null, "", location.pathname);
+            const r = rows.find((x) => String(x.id) === editId);
+            if (r) openForm(r);
+          }
         } catch (err) {
           tbody.innerHTML = `<tr><td colspan="${COLS}" class="table-state">${esc(err.message)}</td></tr>`;
         }
@@ -144,8 +153,7 @@
         } else {
           tbody.innerHTML = shown
             .map((r, i) => {
-              const essay = r.soal.filter((s) => s.tipe === "essay").length;
-              const obj = r.soal.length - essay;
+              const target = CBT_KOMP.totals(r.komposisi).jml;
               const kn = kelasNames(r.kelas_ids);
               return `<tr>
                 <td class="col-no">${i + 1}</td>
@@ -153,7 +161,9 @@
                 <td>${esc(r.mapel?.nama || "-")}</td>
                 ${isOp ? `<td>${esc(r.guru?.nama || "-")}</td>` : ""}
                 <td>${esc(tingkatLabel[r.tingkat] || r.tingkat)}${kn.length ? ` <small style="color:var(--text-muted)">(${kn.length} kelas)</small>` : ""}</td>
-                <td>${r.soal.length ? `<b>${obj}</b> objektif${essay ? ` · <b>${essay}</b> essay` : ""}` : `<span style="color:var(--text-muted)">Belum ada</span>`}</td>
+                <td>${CBT_KOMP.isSet(r.komposisi)
+                  ? `<b>${r.soal.length}</b> / ${target} soal<div class="komp-chips">${CBT_KOMP.chips(r.komposisi, r.soal, { esc })}</div>`
+                  : `<b>${r.soal.length}</b> soal<br><small style="color:#b45309">Komposisi belum diatur</small>`}</td>
                 <td>${r.status === "siap" ? `<span class="badge badge-success">Siap</span>` : `<span class="badge badge-muted">Draft</span>`}</td>
                 <td><small>${esc(fmtTime(r.diubah))}</small></td>
                 <td class="col-actions"><div class="row-actions">
@@ -211,39 +221,60 @@
           });
         }
         modal.head.textContent = row ? "Edit bank soal" : "Bank soal baru";
+        const komp = CBT_KOMP.norm(row?.komposisi);
+        const cnt = CBT_KOMP.counts(row?.soal);
         modal.body.innerHTML = `<form novalidate>
-          ${isOp
-            ? `<div class="field"><label for="bGuru">Guru pembuat <span class="req">*</span></label>
-                 <select class="field-input" id="bGuru"><option value="">Pilih guru</option>
-                 ${M.guru.filter((g) => g.aktif || g.id === row?.guru_id).map((g) => `<option value="${g.id}" ${g.id === row?.guru_id ? "selected" : ""}>${esc(g.nama)}</option>`).join("")}
-                 </select></div>`
-            : ""}
-          <div class="field"><label for="bMapel">Mata pelajaran <span class="req">*</span></label>
-            <select class="field-input" id="bMapel"><option value="">Pilih mapel</option>
-            ${mapelList.map((m) => `<option value="${m.id}" ${m.id === row?.mapel_id ? "selected" : ""}>${esc(m.nama)}</option>`).join("")}
-            </select></div>
-          <div class="soal-row">
+          <div class="bank-grid">
+            <div class="field"><label for="bKode">Kode bank soal <span class="req">*</span></label>
+              <input class="field-input mono" id="bKode" value="${esc(row?.kode || "")}" placeholder="contoh: MTK-X-PAS" autocomplete="off" />
+              <small>Unik di semester ini.</small></div>
+            <div class="field"><label for="bMapel">Mata pelajaran <span class="req">*</span></label>
+              <select class="field-input" id="bMapel"><option value="">Pilih mapel</option>
+              ${mapelList.map((m) => `<option value="${m.id}" ${m.id === row?.mapel_id ? "selected" : ""}>${esc(m.nama)}</option>`).join("")}
+              </select></div>
+            ${isOp
+              ? `<div class="field"><label for="bGuru">Guru pengampu <span class="req">*</span></label>
+                   <select class="field-input" id="bGuru"><option value="">Pilih guru</option>
+                   ${M.guru.filter((g) => g.aktif || g.id === row?.guru_id).map((g) => `<option value="${g.id}" ${g.id === row?.guru_id ? "selected" : ""}>${esc(g.nama)}</option>`).join("")}
+                   </select></div>`
+              : ""}
             <div class="field"><label for="bTingkat">Tingkat <span class="req">*</span></label>
               <select class="field-input" id="bTingkat"></select></div>
-            <div class="field"><label for="bOpsi">Jumlah opsi PG</label>
-              <select class="field-input" id="bOpsi">
-                ${[5, 4, 3].map((n) => `<option value="${n}" ${n === (row?.jumlah_opsi || 5) ? "selected" : ""}>${n} opsi (A–${"ABCDE"[n - 1]})</option>`).join("")}
-              </select></div>
+            <div class="field bank-wide"><label>Kelas sasaran</label><div id="bKelas"></div>
+              <small>Kosongkan bila berlaku untuk semua kelas di tingkat ini.</small></div>
           </div>
-          <div class="field"><label>Kelas sasaran</label><div id="bKelas"></div>
-            <small>Kosongkan bila berlaku untuk semua kelas di tingkat ini.</small></div>
-          <div class="field"><label for="bKode">Kode bank soal <span class="req">*</span></label>
-            <input class="field-input mono" id="bKode" value="${esc(row?.kode || "")}" placeholder="contoh: MTK-X-PAS" autocomplete="off" />
-            <small>Dipakai untuk memilih bank soal saat membuat jadwal ujian. Harus unik di semester ini.</small></div>
-          <div class="field"><label for="bNama">Keterangan</label>
-            <input class="field-input" id="bNama" value="${esc(row?.nama || "")}" placeholder="contoh: Penilaian Akhir Semester Ganjil" /></div>
-          ${row
-            ? `<div class="field"><label for="bStatus">Status</label>
-                 <select class="field-input" id="bStatus">
-                   <option value="draft" ${row.status === "draft" ? "selected" : ""}>Draft (masih disusun)</option>
-                   <option value="siap" ${row.status === "siap" ? "selected" : ""}>Siap dipakai ujian</option>
-                 </select></div>`
-            : ""}
+
+          <label class="komp-title">Komposisi soal <small>— target jumlah soal dan bobot nilai tiap tipe (total bobot 100%)</small></label>
+          <div class="komp-grid">
+            ${CBT_KOMP.TIPE.map(
+              ({ k, label, cls }) => `<div class="komp-card ${cls}" data-k="${k}">
+                <b>${label}</b>
+                <div class="komp-fields">
+                  <label>Jml. soal<input class="field-input" type="number" min="0" step="1" data-f="jml" value="${komp[k].jml}" /></label>
+                  <label>Bobot %<input class="field-input" type="number" min="0" max="100" step="any" data-f="bobot" value="${komp[k].bobot}" /></label>
+                  ${k === "pg"
+                    ? `<label>Opsi jawaban<select class="field-input" id="bOpsi">
+                        ${[5, 4, 3].map((n) => `<option value="${n}" ${n === (row?.jumlah_opsi || 5) ? "selected" : ""}>A–${"ABCDE"[n - 1]}</option>`).join("")}
+                      </select></label>`
+                    : ""}
+                </div>
+                ${row && cnt[k] ? `<small class="komp-have">Sudah dibuat: ${cnt[k]} soal</small>` : ""}
+              </div>`
+            ).join("")}
+          </div>
+          <div class="komp-total" id="kTotal"></div>
+
+          <div class="bank-grid">
+            <div class="field bank-wide"><label for="bNama">Keterangan</label>
+              <input class="field-input" id="bNama" value="${esc(row?.nama || "")}" placeholder="contoh: Penilaian Akhir Semester Ganjil" /></div>
+            ${row
+              ? `<div class="field"><label for="bStatus">Status</label>
+                   <select class="field-input" id="bStatus">
+                     <option value="draft" ${row.status === "draft" ? "selected" : ""}>Draft (masih disusun)</option>
+                     <option value="siap" ${row.status === "siap" ? "selected" : ""}>Siap dipakai ujian</option>
+                   </select></div>`
+              : ""}
+          </div>
           <div class="form-error" role="alert"></div>
         </form>`;
         modal.foot.innerHTML = `<button type="button" class="btn btn-ghost" data-act="cancel">Batal</button>
@@ -284,6 +315,25 @@
         };
         f("#bKode").oninput = () => (kodeTouched = true);
         refreshTingkat();
+
+        const readKomp = () => {
+          const out = {};
+          modal.body.querySelectorAll(".komp-card").forEach((c) => {
+            const jml = Math.floor(Number(c.querySelector('[data-f="jml"]').value) || 0);
+            const bobot = Number(c.querySelector('[data-f="bobot"]').value) || 0;
+            c.classList.toggle("on", jml > 0);
+            if (jml > 0 || bobot > 0) out[c.dataset.k] = { jml, bobot };
+          });
+          return out;
+        };
+        const paintTotal = () => {
+          const t = CBT_KOMP.totals(readKomp());
+          const b = Math.round(t.bobot * 100) / 100;
+          f("#kTotal").innerHTML = `<div><span>Total soal</span><b>${t.jml}</b></div>
+            <div class="${b === 100 ? "ok" : "bad"}"><span>Total bobot</span><b>${b}%</b></div>`;
+        };
+        modal.body.querySelector(".komp-grid").addEventListener("input", paintTotal);
+        paintTotal();
         modal.foot.querySelector('[data-act="cancel"]').onclick = modal.close;
 
         const saveBtn = modal.foot.querySelector('[data-act="save"]');
@@ -299,14 +349,21 @@
             kelas_ids: kelasMs.get().map(Number),
             jumlah_opsi: Number(f("#bOpsi").value),
             kode: f("#bKode").value.trim().toUpperCase().replace(/\s+/g, "-"),
-            nama: f("#bNama").value.trim() || null
+            nama: f("#bNama").value.trim() || null,
+            komposisi: readKomp()
           };
           if (isOp) payload.guru_id = Number(f("#bGuru").value) || null;
           if (row) payload.status = f("#bStatus").value;
-          if (isOp && !payload.guru_id) return show("Pilih guru pembuat.");
+          if (isOp && !payload.guru_id) return show("Pilih guru pengampu.");
           if (!payload.mapel_id) return show("Pilih mata pelajaran.");
           if (!payload.tingkat) return show("Pilih tingkat.");
           if (!payload.kode) return show("Kode bank soal wajib diisi.");
+          const kErr = CBT_KOMP.validate(payload.komposisi);
+          if (kErr) return show(`Komposisi soal: ${kErr}`);
+          if (payload.status === "siap") {
+            const g = CBT_KOMP.gaps(payload.komposisi, row.soal);
+            if (g.length) return show(`Belum bisa "Siap": jumlah soal belum sesuai komposisi (${g.join(", ")}).`);
+          }
           saveBtn.disabled = true;
           let res;
           if (row) {

@@ -8,7 +8,7 @@
   <link rel="preconnect" href="https://fonts.googleapis.com" />
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
   <link href="https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:wght@400;500;600;700;800&display=swap" rel="stylesheet" />
-  <link rel="stylesheet" href="/assets/app.css?v=7" />
+  <link rel="stylesheet" href="/assets/app.css?v=8" />
 </head>
 <body data-roles="operator,guru" data-page-title="Bank Soal">
   <main class="content">
@@ -42,6 +42,7 @@
   <script src="/layout.js?v=6"></script>
   <script src="/assets/crud.js?v=6"></script>
   <script src="/assets/editor.js?v=1"></script>
+  <script src="/assets/komposisi.js?v=1"></script>
   <script>
     (() => {
       if (!window.CBT_LAYOUT?.pageAllowed) return;
@@ -55,9 +56,11 @@
         pg: "Pilihan Ganda",
         pg_kompleks: "PG Kompleks (jawaban > 1)",
         benar_salah: "Benar / Salah",
+        menjodohkan: "Menjodohkan",
         isian: "Isian Singkat",
-        essay: "Essay / Uraian"
+        essay: "Uraian / Essay"
       };
+      const ABJAD = "ABCDEFGHIJ".split("");
 
       let bank = null;
       let list = []; // soal tersimpan, urut nomor
@@ -72,7 +75,25 @@
         (s.tipe === "pg" && s.kunci) ||
         (s.tipe === "pg_kompleks" && Array.isArray(s.kunci) && s.kunci.length) ||
         (s.tipe === "benar_salah" && s.kunci && Object.keys(s.kunci).length) ||
-        (s.tipe === "isian" && Array.isArray(s.kunci) && s.kunci.length);
+        (s.tipe === "isian" && Array.isArray(s.kunci) && s.kunci.length) ||
+        (s.tipe === "menjodohkan" && s.kunci && s.opsi?.kiri?.length && s.opsi.kiri.every((k) => s.kunci[k.kode]));
+
+      // komposisi: target per tipe
+      const kompSet = () => CBT_KOMP.isSet(bank.komposisi);
+      const target = (t) => CBT_KOMP.norm(bank.komposisi)[t].jml;
+      const countOf = (t) => list.filter((s) => s.tipe === t).length;
+      // tipe yang boleh dipilih untuk soal cur (soal lama tetap boleh tipe asalnya)
+      function tipeChoices() {
+        const own = cur?.id ? list.find((s) => s.id === cur.id)?.tipe : null;
+        return Object.keys(TIPE)
+          .filter((t) => !kompSet() || target(t) > 0 || t === own || t === cur?.tipe)
+          .map((t) => ({ t, full: kompSet() && t !== own && countOf(t) >= target(t) }));
+      }
+      const nextTipe = () => {
+        const ch = Object.keys(TIPE).filter((t) => !kompSet() || countOf(t) < target(t));
+        const last = list[list.length - 1]?.tipe;
+        return ch.includes(last) ? last : ch[0] || null;
+      };
 
       // ---------------------------------------------------------------- muat
       async function load() {
@@ -112,11 +133,28 @@
       statusBtn.onclick = async () => {
         const next = bank.status === "siap" ? "draft" : "siap";
         if (next === "siap") {
-          const nokey = list.filter((s) => !hasKey(s)).length;
-          if (!list.length) return toast("Belum ada soal.", true);
+          if (dirty && !(await save({ quiet: true }))) return toast("Simpan dulu soal yang sedang diedit.", true);
+          const problems = [];
+          if (!kompSet()) problems.push("Komposisi soal belum diatur.");
+          else {
+            const kErr = CBT_KOMP.validate(bank.komposisi);
+            if (kErr) problems.push(`Komposisi: ${kErr}`);
+            const g = CBT_KOMP.gaps(bank.komposisi, list);
+            if (g.length) problems.push(`Jumlah soal belum sesuai komposisi: ${g.join(", ")}.`);
+          }
+          const nokey = list.map((s, i) => (hasKey(s) ? 0 : i + 1)).filter(Boolean);
+          if (nokey.length) problems.push(`Kunci belum lengkap di soal nomor ${nokey.join(", ")}.`);
+          if (problems.length) {
+            return confirmDialog({
+              title: "Belum bisa ditandai Siap",
+              message: `<ul style="margin:0;padding-left:18px">${problems.map((p) => `<li>${esc(p)}</li>`).join("")}</ul>`,
+              okText: "Mengerti",
+              danger: false
+            });
+          }
           const ok = await confirmDialog({
             title: "Tandai siap dipakai?",
-            message: `Bank soal berisi <b>${list.length} soal</b>${nokey ? `, <b>${nokey} soal belum ada kuncinya</b>` : ""}. Setelah siap, operator bisa memakainya di jadwal ujian.`,
+            message: `Bank soal berisi <b>${list.length} soal</b>, sesuai komposisi dan semua kunci lengkap. Setelah siap, operator bisa memakainya di jadwal ujian.`,
             okText: "Tandai Siap",
             danger: false
           });
@@ -133,6 +171,11 @@
         page.innerHTML = `
           <div class="soal-layout">
             <aside class="soal-nav">
+              <div style="display:flex;justify-content:space-between;align-items:center;gap:6px">
+                <b>Komposisi</b>
+                <a href="/banksoal.html?edit=${bankId}" style="font-size:0.78rem">⚙️ Atur</a>
+              </div>
+              <div class="komp-chips" id="komp"></div>
               <b>Nomor soal</b>
               <div class="soal-nums" id="nums"></div>
               <button type="button" class="btn btn-solid" id="newBtn" style="width:100%">+ Soal baru</button>
@@ -140,7 +183,17 @@
             </aside>
             <div class="soal-form" id="form"></div>
           </div>`;
-        page.querySelector("#newBtn").onclick = () => go(-1);
+        page.querySelector("#newBtn").onclick = () => {
+          if (!nextTipe()) {
+            return confirmDialog({
+              title: "Target soal sudah terpenuhi",
+              message: "Semua tipe soal sudah mencapai jumlah di komposisi. Untuk menambah soal, naikkan dulu jumlahnya lewat <b>⚙️ Atur</b> komposisi.",
+              okText: "Mengerti",
+              danger: false
+            });
+          }
+          go(-1);
+        };
         page.querySelector("#nums").onclick = (e) => {
           const b = e.target.closest("button[data-i]");
           if (b) go(Number(b.dataset.i));
@@ -148,6 +201,9 @@
       }
 
       function renderNums() {
+        page.querySelector("#komp").innerHTML = kompSet()
+          ? CBT_KOMP.chips(bank.komposisi, list, { esc })
+          : `<span style="font-size:0.78rem;color:#b45309">Belum diatur. Klik ⚙️ Atur untuk menentukan jumlah soal & bobot tiap tipe.</span>`;
         const idx = cur?.id ? list.findIndex((s) => s.id === cur.id) : -1;
         page.querySelector("#nums").innerHTML =
           list
@@ -172,7 +228,7 @@
         open(i);
       }
 
-      function blank(tipe = list[list.length - 1]?.tipe || "pg") {
+      function blank(tipe = nextTipe() || "pg") {
         return { id: null, tipe, pertanyaan: "", opsi: [], kunci: null, bobot: 1 };
       }
 
@@ -191,10 +247,12 @@
         form.innerHTML = `
           <div class="soal-row">
             <h3 style="margin:0;flex:1;min-width:160px">Soal nomor ${nomor}${cur.id ? "" : " (baru)"}<span id="dirty"></span></h3>
-            <div class="field" style="max-width:260px"><label for="sTipe">Tipe soal</label>
-              <select class="field-input" id="sTipe">${Object.entries(TIPE).map(([k, v]) => `<option value="${k}" ${k === cur.tipe ? "selected" : ""}>${v}</option>`).join("")}</select></div>
-            <div class="field" style="max-width:110px;min-width:90px"><label for="sBobot">Bobot</label>
-              <input class="field-input" id="sBobot" type="number" min="0" step="0.5" value="${cur.bobot ?? 1}" /></div>
+            <div class="field" style="max-width:280px"><label for="sTipe">Tipe soal</label>
+              <select class="field-input" id="sTipe">${tipeChoices()
+                .map(({ t, full }) => `<option value="${t}" ${t === cur.tipe ? "selected" : ""} ${full && t !== cur.tipe ? "disabled" : ""}>${TIPE[t]}${kompSet() ? ` (${countOf(t)}/${target(t)})` : ""}${full && t !== cur.tipe ? " — penuh" : ""}</option>`)
+                .join("")}</select></div>
+            <div class="field" id="bobotField" style="max-width:130px;min-width:100px" ${cur.tipe === "essay" ? "" : "hidden"}><label for="sBobot">Skor maks</label>
+              <input class="field-input" id="sBobot" type="number" min="0" step="0.5" value="${cur.bobot ?? 1}" title="Skor maksimal soal essay ini" /></div>
           </div>
           <div><label class="lbl" style="font-weight:700;font-size:0.85rem;display:block;margin-bottom:6px">Pertanyaan</label><div id="edQ"></div></div>
           <div id="answerBox"></div>
@@ -232,6 +290,7 @@
             cur.kunci = null;
           } else if (cur.tipe === "pg" && Array.isArray(cur.kunci)) cur.kunci = cur.kunci[0] || null;
           else if (cur.tipe === "pg_kompleks" && typeof cur.kunci === "string") cur.kunci = [cur.kunci];
+          form.querySelector("#bobotField").hidden = cur.tipe !== "essay";
           buildAnswer();
           markDirty();
         };
@@ -250,6 +309,8 @@
         ed.opsi = [];
         ed.bs = [];
         ed.pedoman = null;
+        ed.jk = [];
+        ed.jn = [];
         const t = cur.tipe;
 
         if (t === "pg" || t === "pg_kompleks") {
@@ -315,6 +376,87 @@
             addRow();
             markDirty();
           };
+        } else if (t === "menjodohkan") {
+          const src = cur.opsi && !Array.isArray(cur.opsi) ? cur.opsi : {};
+          const kiri = src.kiri?.length ? src.kiri : ["1", "2", "3"].map((kode) => ({ kode, teks: "" }));
+          const kanan = src.kanan?.length ? src.kanan : ["A", "B", "C", "D"].map((kode) => ({ kode, teks: "" }));
+          box.innerHTML = `<label class="lbl" style="font-weight:700;font-size:0.85rem;display:block;margin-bottom:10px">
+              Pasangkan setiap pernyataan dengan jawaban yang tepat</label>
+            <div class="jodoh-wrap">
+              <div class="jodoh-col"><h4>Pernyataan <small>(kiri)</small></h4><div id="jkList"></div>
+                <button type="button" class="btn btn-ghost btn-sm" id="jkAdd">+ Pernyataan</button></div>
+              <div class="jodoh-col"><h4>Jawaban <small>(kanan, boleh lebih banyak sebagai pengecoh)</small></h4><div id="jnList"></div>
+                <button type="button" class="btn btn-ghost btn-sm" id="jnAdd">+ Jawaban</button></div>
+            </div>`;
+          const jkList = box.querySelector("#jkList");
+          const jnList = box.querySelector("#jnList");
+
+          const refresh = () => {
+            ed.jn.forEach((x, i) => (x.row.querySelector("b").textContent = ABJAD[i]));
+            ed.jk.forEach((x, i) => {
+              x.row.querySelector("b").textContent = i + 1;
+              const sel = x.row.querySelector("select");
+              const pi = ed.jn.indexOf(x.pair);
+              sel.innerHTML = `<option value="">— pilih —</option>` + ed.jn.map((_, j) => `<option value="${j}" ${j === pi ? "selected" : ""}>${ABJAD[j]}</option>`).join("");
+              x.row.querySelector(".jodoh-pair").classList.toggle("set", pi >= 0);
+            });
+          };
+          const addKanan = (teks = "") => {
+            if (ed.jn.length >= ABJAD.length) return toast(`Maksimal ${ABJAD.length} jawaban.`, true);
+            const row = document.createElement("div");
+            row.className = "jodoh-item";
+            row.innerHTML = `<b></b><div class="ed-j"></div><button type="button" class="btn btn-sm btn-ghost" title="Hapus jawaban">✕</button>`;
+            jnList.appendChild(row);
+            const entry = { row, e: CBT_EDITOR.create(row.querySelector(".ed-j"), { html: teks, bankId, compact: true, placeholder: "Tulis jawaban", onChange: markDirty }) };
+            row.querySelector("button").onclick = () => {
+              if (ed.jn.length <= 2) return toast("Minimal dua jawaban.", true);
+              ed.jn = ed.jn.filter((x) => x !== entry);
+              ed.jk.forEach((x) => x.pair === entry && (x.pair = null));
+              row.remove();
+              refresh();
+              markDirty();
+            };
+            ed.jn.push(entry);
+            return entry;
+          };
+          const addKiri = (teks = "", pair = null) => {
+            if (ed.jk.length >= 10) return toast("Maksimal 10 pernyataan.", true);
+            const row = document.createElement("div");
+            row.className = "jodoh-item";
+            row.innerHTML = `<b></b><div class="ed-j"></div><button type="button" class="btn btn-sm btn-ghost" title="Hapus pernyataan">✕</button>
+              <div class="jodoh-pair">Pasangan: <select class="field-input"></select></div>`;
+            jkList.appendChild(row);
+            const entry = { row, pair, e: CBT_EDITOR.create(row.querySelector(".ed-j"), { html: teks, bankId, compact: true, placeholder: "Tulis pernyataan", onChange: markDirty }) };
+            row.querySelector("button").onclick = () => {
+              if (ed.jk.length <= 1) return toast("Minimal satu pernyataan.", true);
+              ed.jk = ed.jk.filter((x) => x !== entry);
+              row.remove();
+              refresh();
+              markDirty();
+            };
+            row.querySelector("select").onchange = (e) => {
+              entry.pair = e.target.value === "" ? null : ed.jn[Number(e.target.value)];
+              refresh();
+              markDirty();
+            };
+            ed.jk.push(entry);
+          };
+          kanan.forEach((o) => addKanan(o.teks));
+          kiri.forEach((o) => {
+            const j = kanan.findIndex((k) => k.kode === cur.kunci?.[o.kode]);
+            addKiri(o.teks, j >= 0 ? ed.jn[j] : null);
+          });
+          refresh();
+          box.querySelector("#jkAdd").onclick = () => {
+            addKiri();
+            refresh();
+            markDirty();
+          };
+          box.querySelector("#jnAdd").onclick = () => {
+            addKanan();
+            refresh();
+            markDirty();
+          };
         } else if (t === "isian") {
           const ans = Array.isArray(cur.kunci) ? cur.kunci.join("; ") : "";
           box.innerHTML = `<div class="field"><label for="sIsian">Jawaban yang benar <span class="req">*</span></label>
@@ -333,6 +475,9 @@
         }
       }
 
+      const allEditors = () =>
+        [ed.q, ...(ed.opsi || []).map((o) => o.e), ...(ed.bs || []).map((x) => x.e), ...(ed.jk || []).map((x) => x.e), ...(ed.jn || []).map((x) => x.e), ed.pedoman].filter(Boolean);
+
       function markDirty() {
         dirty = true;
         const d = page.querySelector("#dirty");
@@ -342,8 +487,9 @@
       // baca isian form ke cur
       function collect() {
         cur.pertanyaan = ed.q.get();
-        cur.bobot = Number(page.querySelector("#sBobot").value) || 0;
         const t = cur.tipe;
+        // bobot per butir hanya untuk essay (skor maks); tipe lain dinilai lewat bobot % komposisi
+        cur.bobot = t === "essay" ? Number(page.querySelector("#sBobot").value) || 0 : 1;
         if (t === "pg" || t === "pg_kompleks") {
           cur.opsi = ed.opsi.map(({ L, e }) => ({ kode: L, teks: e.get() }));
           const checked = [...page.querySelectorAll('#answerBox input[name="kunci"]:checked')].map((i) => i.value);
@@ -351,6 +497,14 @@
         } else if (t === "benar_salah") {
           cur.opsi = ed.bs.map((x, i) => ({ kode: String(i + 1), teks: x.e.get() }));
           cur.kunci = Object.fromEntries(ed.bs.map((x, i) => [String(i + 1), x.val]).filter(([, v]) => v));
+        } else if (t === "menjodohkan") {
+          cur.opsi = {
+            kiri: ed.jk.map((x, i) => ({ kode: String(i + 1), teks: x.e.get() })),
+            kanan: ed.jn.map((x, i) => ({ kode: ABJAD[i], teks: x.e.get() }))
+          };
+          cur.kunci = Object.fromEntries(
+            ed.jk.map((x, i) => [String(i + 1), ed.jn.includes(x.pair) ? ABJAD[ed.jn.indexOf(x.pair)] : null]).filter(([, v]) => v)
+          );
         } else if (t === "isian") {
           cur.opsi = [];
           cur.kunci = page.querySelector("#sIsian").value.split(";").map((s) => s.trim()).filter(Boolean);
@@ -374,9 +528,15 @@
           if (ed.bs.some((x) => x.e.isEmpty())) return "Ada pernyataan yang masih kosong.";
           if (ed.bs.some((x) => !x.val)) return "Tentukan Benar/Salah untuk setiap pernyataan.";
         }
+        if (t === "menjodohkan") {
+          if (ed.jk.some((x) => x.e.isEmpty())) return "Ada pernyataan yang masih kosong.";
+          if (ed.jn.some((x) => x.e.isEmpty())) return "Ada jawaban (kanan) yang masih kosong. Hapus bila tidak dipakai.";
+          const nopair = ed.jk.map((x, i) => (ed.jn.includes(x.pair) ? 0 : i + 1)).filter(Boolean);
+          if (nopair.length) return `Pilih pasangan untuk pernyataan ${nopair.join(", ")}.`;
+        }
         if (t === "isian" && !cur.kunci.length) return "Isi jawaban yang benar.";
-        if (cur.bobot <= 0) return "Bobot harus lebih dari 0.";
-        const busy = [ed.q, ...ed.opsi.map((o) => o.e), ...ed.bs.map((x) => x.e), ed.pedoman].some((e) => e?.isBusy());
+        if (cur.bobot <= 0) return "Skor maks harus lebih dari 0.";
+        const busy = allEditors().some((e) => e.isBusy());
         if (busy) return "Tunggu, gambar masih diunggah.";
         return "";
       }
@@ -385,7 +545,7 @@
         if (saving) return false;
         const errBox = page.querySelector("#formErr");
         const wasNew = !cur.id;
-        await Promise.all([ed.q, ...ed.opsi.map((o) => o.e), ...ed.bs.map((x) => x.e), ed.pedoman].filter(Boolean).map((e) => e.flush()));
+        await Promise.all(allEditors().map((e) => e.flush()));
         collect();
         if (/<img[^>]+src="data:/i.test(JSON.stringify([cur.pertanyaan, cur.opsi, cur.kunci]))) {
           errBox.textContent = "Ada gambar yang gagal diunggah. Coba hapus lalu sisipkan ulang gambarnya.";
@@ -428,8 +588,13 @@
       async function saveNext() {
         if (!(await save({ quiet: true }))) return;
         const i = list.findIndex((s) => s.id === cur.id);
+        if (i + 1 < list.length) {
+          toast(`Soal nomor ${i + 1} disimpan.`);
+          return open(i + 1);
+        }
+        if (!nextTipe()) return toast(`Soal nomor ${i + 1} disimpan. Semua target komposisi sudah terpenuhi 🎉`);
         toast(`Soal nomor ${i + 1} disimpan.`);
-        open(i + 1 < list.length ? i + 1 : -1);
+        open(-1);
       }
 
       async function renumber(ids) {
@@ -486,6 +651,13 @@
                   ans = s.opsi.map((o) => `<div style="display:flex;gap:8px;margin:4px 0;${keys.includes(o.kode) ? "color:#15803d;font-weight:700" : ""}"><b>${o.kode}.</b><div class="soal-html" data-h="opsi" data-s="${i}" data-k="${o.kode}"></div></div>`).join("");
                 } else if (s.tipe === "benar_salah") {
                   ans = s.opsi.map((o) => `<div style="display:flex;gap:8px;margin:4px 0"><b>${o.kode}.</b><div class="soal-html" style="flex:1" data-h="opsi" data-s="${i}" data-k="${o.kode}"></div><span class="badge ${s.kunci?.[o.kode] === "B" ? "badge-success" : "badge-danger"}">${s.kunci?.[o.kode] === "B" ? "Benar" : s.kunci?.[o.kode] === "S" ? "Salah" : "?"}</span></div>`).join("");
+                } else if (s.tipe === "menjodohkan") {
+                  const kiri = s.opsi?.kiri || [];
+                  const kanan = s.opsi?.kanan || [];
+                  ans = `<div class="jodoh-wrap" style="gap:10px">
+                    <div>${kiri.map((o) => `<div style="display:flex;gap:8px;margin:4px 0"><b>${o.kode}.</b><div class="soal-html" style="flex:1" data-h="kiri" data-s="${i}" data-k="${o.kode}"></div><span class="badge badge-success">→ ${esc(s.kunci?.[o.kode] || "?")}</span></div>`).join("")}</div>
+                    <div>${kanan.map((o) => `<div style="display:flex;gap:8px;margin:4px 0"><b>${o.kode}.</b><div class="soal-html" style="flex:1" data-h="kanan" data-s="${i}" data-k="${o.kode}"></div></div>`).join("")}</div>
+                  </div>`;
                 } else if (s.tipe === "isian") {
                   ans = `<div style="color:#15803d"><b>Jawaban:</b> ${esc((s.kunci || []).join(" / "))}</div>`;
                 } else {
@@ -495,7 +667,7 @@
                   <div style="display:flex;gap:10px"><b>${i + 1}.</b><div style="flex:1">
                     <div class="soal-html" data-h="q" data-s="${i}"></div>
                     <div style="margin-top:6px">${ans}</div>
-                    <small style="color:var(--text-muted)">${esc(TIPE[s.tipe])} • bobot ${s.bobot}</small>
+                    <small style="color:var(--text-muted)">${esc(TIPE[s.tipe])}${s.tipe === "essay" ? ` • skor maks ${s.bobot}` : ""}</small>
                   </div></div></div>`;
               })
               .join("")
@@ -508,7 +680,12 @@
         m.open();
         m.body.querySelectorAll("[data-h]").forEach((el) => {
           const s = list[Number(el.dataset.s)];
-          const html = el.dataset.h === "q" ? s.pertanyaan : el.dataset.h === "ped" ? s.kunci?.pedoman : s.opsi.find((o) => o.kode === el.dataset.k)?.teks;
+          const h = el.dataset.h;
+          const html =
+            h === "q" ? s.pertanyaan
+            : h === "ped" ? s.kunci?.pedoman
+            : h === "kiri" || h === "kanan" ? s.opsi?.[h]?.find((o) => o.kode === el.dataset.k)?.teks
+            : s.opsi.find((o) => o.kode === el.dataset.k)?.teks;
           CBT_EDITOR.render(el, html || "");
         });
       };

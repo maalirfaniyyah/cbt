@@ -5,7 +5,8 @@
 // Gambar tidak ikut dari Excel: sisipkan lewat editor setelah impor.
 // Butuh: supabase-client.js (CBT_AUTH), crud.js (CBT_CRUD), komposisi.js (CBT_KOMP).
 (() => {
-  const XLSX_URL = "https://cdn.sheetjs.com/xlsx-0.20.3/package/dist/xlsx.full.min.js";
+  // xlsx-js-style = SheetJS + gaya sel (garis, warna) untuk template
+  const XLSX_URL = "https://cdn.jsdelivr.net/npm/xlsx-js-style@1.2.0/dist/xlsx.bundle.js";
   const OPSI = "ABCDE".split("");
   const ORDER = ["pg", "pg_kompleks", "benar_salah", "menjodohkan", "isian", "essay"];
   const KODE_JENIS = { pg: "PG", pg_kompleks: "PGK", benar_salah: "BS", menjodohkan: "JODOH", isian: "ISIAN", essay: "ESSAY" };
@@ -174,6 +175,28 @@
     return { rows: out };
   }
 
+  // ---- gaya sel (xlsx-js-style)
+  const LINE = { style: "thin", color: { rgb: "94A3B8" } };
+  const BORDER = { top: LINE, bottom: LINE, left: LINE, right: LINE };
+  const ST = {
+    head: { font: { bold: true, color: { rgb: "FFFFFF" } }, fill: { fgColor: { rgb: "0F766E" } }, alignment: { horizontal: "center", vertical: "center", wrapText: true }, border: BORDER },
+    cell: { alignment: { vertical: "top", wrapText: true }, border: BORDER },
+    center: { alignment: { horizontal: "center", vertical: "top", wrapText: true }, border: BORDER },
+    contoh: { fill: { fgColor: { rgb: "FEF9C3" } }, alignment: { vertical: "top", wrapText: true }, border: BORDER },
+    contohC: { fill: { fgColor: { rgb: "FEF9C3" } }, alignment: { horizontal: "center", vertical: "top", wrapText: true }, border: BORDER },
+    title: { font: { bold: true, sz: 14, color: { rgb: "0F766E" } } },
+    section: { font: { bold: true, sz: 12, color: { rgb: "0F766E" } } },
+    text: { alignment: { vertical: "top", wrapText: true } },
+    note: { font: { italic: true, color: { rgb: "B45309" } }, alignment: { vertical: "top", wrapText: true } }
+  };
+  const SOAL_ROWS = 100; // baris bergaris yang disiapkan
+
+  function styleCell(ws, XLSX, r, c, s) {
+    const ref = XLSX.utils.encode_cell({ r, c });
+    ws[ref] ||= { t: "s", v: "" };
+    ws[ref].s = s;
+  }
+
   async function downloadTemplate(bank) {
     const XLSX = await loadXlsx();
     const n = bank.jumlah_opsi || 5;
@@ -189,71 +212,91 @@
       essay: ["Jelaskan proses terjadinya hujan!", "", "", "", "", "", "Penguapan, kondensasi, presipitasi"]
     };
     const tipes = ORDER.filter((t) => !set || komp[t].jml > 0);
-    const rows = tipes.map((t, i) => [i + 1, KODE_JENIS[t], ...contoh[t]]);
-    // petunjuk singkat di atas tabel (lengkapnya di sheet Petunjuk)
-    const kunciInfo = {
-      pg: "PG = satu huruf (contoh B)",
-      pg_kompleks: "PGK = beberapa huruf (A,C)",
-      benar_salah: "BS = B/S urut pernyataan (B,S,B)",
-      menjodohkan: 'JODOH = tulis "pernyataan = jawaban" di kolom opsi, kunci dikosongkan',
-      isian: "ISIAN = jawaban benar, pisahkan ; bila lebih dari satu",
-      essay: "ESSAY = pedoman penilaian (boleh kosong)"
-    };
-    const top = [
-      [`PETUNJUK SINGKAT — bank soal ${bank.kode} (lengkapnya lihat sheet "Petunjuk" di bawah)`],
-      ["1. Satu baris = satu soal. Hapus baris contoh, lalu tulis soal Anda di bawah baris judul kolom (No, Jenis, Pertanyaan, ...). Jangan ubah judul kolom."],
-      [`2. Kolom Jenis: ${tipes.map((t) => KODE_JENIS[t]).join(", ")}. Dikosongkan = PG.  Pindah baris di dalam sel: Alt+Enter.`],
-      [`3. Kolom Kunci: ${tipes.map((t) => kunciInfo[t]).join(" • ")}.`],
-      [""]
-    ];
-    const ws = XLSX.utils.aoa_to_sheet([...top, HEAD, ...rows]);
-    ws["!cols"] = [4, 8, 45, 22, 22, 22, 22, 22, 18].map((wch) => ({ wch }));
-    ws["!merges"] = top.slice(0, 4).map((_, r) => ({ s: { r, c: 0 }, e: { r, c: HEAD.length - 1 } }));
     const wb = XLSX.utils.book_new();
-    XLSX.utils.book_append_sheet(wb, ws, "Soal");
 
-    const all = ORDER.filter((t) => tipes.includes(t));
-    const help = [
-      [`PETUNJUK PENGISIAN TEMPLATE SOAL — bank soal ${bank.kode}`],
-      [""],
-      ["A. LANGKAH"],
-      ["1. Buka sheet \"Soal\". Hapus baris contoh (No 1, 2, ...), lalu tulis soal Anda mulai di bawah baris judul kolom."],
-      ["2. Satu baris = satu soal. Urutan baris bebas; saat impor soal otomatis diurutkan per jenis (PG dulu)."],
-      ["3. Simpan file (.xlsx), lalu di aplikasi buka bank soal → ✏️ Soal → 📥 Impor Excel → pilih file ini."],
-      ["4. Aplikasi mengecek setiap baris. Baris yang salah diberi keterangan dan dilewati; perbaiki lalu impor lagi."],
-      [""],
-      ["B. ARTI KOLOM"],
-      ["No", "Nomor urut, hanya untuk memudahkan Anda (boleh kosong)."],
-      ["Jenis", `Jenis soal: ${all.map((t) => KODE_JENIS[t]).join(", ")}. Dikosongkan = PG.`],
-      ["Pertanyaan", "Teks soal. Wajib diisi. Pindah baris di dalam sel: tekan Alt+Enter."],
-      ["Opsi A - E", "Isinya tergantung jenis soal (lihat tabel C)."],
-      ["Kunci", "Jawaban benar (lihat tabel C)."],
-      ["", "Nilai tiap soal dihitung otomatis dari bobot % di komposisi bank soal (tidak perlu kolom skor)."],
-      [""],
-      ["C. CARA MENGISI TIAP JENIS SOAL"],
-      ["Jenis", "Opsi A - E diisi", "Kunci diisi", "Contoh kunci"]
-    ];
+    // ================= Sheet 1: Petunjuk (dibuka pertama) =================
+    const help = []; // [baris, gaya, merge?]
+    const push = (row, style, merge = false) => help.push({ row, style, merge });
+    push([`PETUNJUK PENGISIAN TEMPLATE SOAL — bank soal ${bank.kode}`], "title", true);
+    push([""]);
+    push(["A. LANGKAH"], "section", true);
+    [
+      '1. Buka sheet "Soal" (tab di bawah). Baris berwarna kuning adalah CONTOH: hapus atau timpa dengan soal Anda.',
+      "2. Satu baris = satu soal. Isi mulai baris di bawah judul kolom. Urutan bebas; saat impor soal diurutkan per jenis (PG dulu).",
+      '3. Simpan file (.xlsx), lalu di aplikasi buka bank soal, klik tombol "Soal", lalu tombol "Impor Excel", dan pilih file ini.',
+      "4. Aplikasi mengecek setiap baris. Baris yang salah diberi keterangan dan dilewati; perbaiki lalu impor lagi."
+    ].forEach((t) => push([t], "text", true));
+    push([""]);
+    push(["B. ARTI KOLOM DI SHEET SOAL"], "section", true);
+    const artiStart = help.length;
+    push(["Kolom", "Keterangan"], "head");
+    [
+      ["No", "Nomor urut, hanya untuk memudahkan Anda."],
+      ["Jenis", `Jenis soal: ${tipes.map((t) => KODE_JENIS[t]).join(", ")}. Dikosongkan = PG.`],
+      ["Pertanyaan", "Teks soal (wajib). Pindah baris di dalam sel: tekan Alt+Enter."],
+      ["Opsi A – E", "Isinya tergantung jenis soal (lihat tabel C)."],
+      ["Kunci", "Jawaban benar (lihat tabel C)."]
+    ].forEach((r) => push(r, "row2"));
+    const artiEnd = help.length;
+    push([""]);
+    push(["C. CARA MENGISI TIAP JENIS SOAL"], "section", true);
+    const jenisStart = help.length;
+    push(["Jenis", "Opsi A – E diisi", "Kunci diisi", "Contoh kunci"], "head");
     const rowsHelp = {
       pg: ["PG (boleh dikosongkan)", `Pilihan jawaban A sampai ${OPSI[n - 1]}`, "Satu huruf", "B"],
       pg_kompleks: ["PGK", `Pilihan jawaban A sampai ${OPSI[n - 1]}`, "Beberapa huruf, pisahkan koma", "A,C"],
       benar_salah: ["BS", "Pernyataan (boleh 1 sampai 5)", "B atau S, urut sesuai pernyataan", "B,S,B"],
-      menjodohkan: ["JODOH", 'Pasangan "pernyataan = jawaban". Pengecoh: "= jawaban"', "Tidak perlu diisi", "(kosong)"],
+      menjodohkan: ["JODOH", 'Pasangan "pernyataan = jawaban". Pengecoh ditulis "= jawaban"', "Tidak perlu diisi", "(kosong)"],
       isian: ["ISIAN", "Dikosongkan", "Jawaban benar; pisahkan ; bila lebih dari satu", "Jakarta; DKI Jakarta"],
       essay: ["ESSAY", "Dikosongkan", "Pedoman penilaian (boleh kosong)", "Penguapan, kondensasi, presipitasi"]
     };
-    all.forEach((t) => help.push(rowsHelp[t]));
-    help.push(
-      [""],
-      ["D. CATATAN"],
-      [`• PG/PGK di bank soal ini memakai ${n} opsi (A–${OPSI[n - 1]}).${n < 5 ? " Kolom opsi sisanya dikosongkan." : ""}`],
-      ["• Gambar, rumus, dan tabel tidak bisa lewat Excel: sisipkan lewat editor soal setelah impor."],
-      ["• Angka seperti 0,5 atau 1/2 ketik dengan awalan tanda petik ( '0,5 ) agar tidak diubah otomatis oleh Excel."],
-      ["• Jangan mengubah nama sheet \"Soal\" dan judul kolomnya."],
-      ["• Huruf besar/kecil pada Jenis dan Kunci tidak berpengaruh (pgk = PGK, a,c = A,C)."]
-    );
-    const wsHelp = XLSX.utils.aoa_to_sheet(help);
-    wsHelp["!cols"] = [{ wch: 24 }, { wch: 52 }, { wch: 46 }, { wch: 22 }];
+    tipes.forEach((t) => push(rowsHelp[t], "row4"));
+    const jenisEnd = help.length;
+    push([""]);
+    push(["D. CATATAN"], "section", true);
+    [
+      `• PG/PGK di bank soal ini memakai ${n} opsi (A–${OPSI[n - 1]}).${n < 5 ? " Kolom opsi sisanya dikosongkan." : ""}`,
+      "• Nilai tiap soal dihitung otomatis dari bobot % di komposisi bank soal.",
+      "• Gambar, rumus, dan tabel tidak bisa lewat Excel: sisipkan lewat editor soal setelah impor.",
+      "• Angka seperti 0,5 atau 1/2 ketik dengan awalan tanda petik ( '0,5 ) agar tidak diubah otomatis oleh Excel.",
+      '• Jangan mengubah nama sheet "Soal" dan judul kolomnya.',
+      "• Huruf besar/kecil pada Jenis dan Kunci tidak berpengaruh (pgk = PGK, a,c = A,C)."
+    ].forEach((t) => push([t], "text", true));
+
+    const wsHelp = XLSX.utils.aoa_to_sheet(help.map((h) => h.row));
+    wsHelp["!cols"] = [{ wch: 24 }, { wch: 48 }, { wch: 42 }, { wch: 26 }];
+    wsHelp["!merges"] = [];
+    help.forEach((h, r) => {
+      if (h.merge) wsHelp["!merges"].push({ s: { r, c: 0 }, e: { r, c: 3 } });
+      if (h.style === "title" || h.style === "section" || h.style === "text") styleCell(wsHelp, XLSX, r, 0, ST[h.style]);
+    });
+    // tabel B: keterangan digabung kolom B–D
+    for (let r = artiStart; r < artiEnd; r++) {
+      wsHelp["!merges"].push({ s: { r, c: 1 }, e: { r, c: 3 } });
+      for (let c = 0; c < 4; c++) styleCell(wsHelp, XLSX, r, c, r === artiStart ? ST.head : c === 0 ? { ...ST.cell, font: { bold: true } } : ST.cell);
+    }
+    for (let r = jenisStart; r < jenisEnd; r++)
+      for (let c = 0; c < 4; c++) styleCell(wsHelp, XLSX, r, c, r === jenisStart ? ST.head : c === 0 ? { ...ST.cell, font: { bold: true } } : ST.cell);
+    wsHelp["!rows"] = help.map((h) => (h.style === "title" ? { hpt: 24 } : h.style === "text" ? { hpt: 30 } : {}));
     XLSX.utils.book_append_sheet(wb, wsHelp, "Petunjuk");
+
+    // ================= Sheet 2: Soal (tabel bergaris) =================
+    const data = [HEAD];
+    tipes.forEach((t, i) => data.push([i + 1, KODE_JENIS[t], ...contoh[t]]));
+    for (let no = tipes.length + 1; no <= SOAL_ROWS; no++) data.push([no]);
+    const ws = XLSX.utils.aoa_to_sheet(data);
+    ws["!cols"] = [5, 9, 48, 22, 22, 22, 22, 22, 18].map((wch) => ({ wch }));
+    ws["!rows"] = [{ hpt: 22 }];
+    for (let r = 0; r < data.length; r++) {
+      const isContoh = r >= 1 && r <= tipes.length;
+      for (let c = 0; c < HEAD.length; c++) {
+        const mid = c === 0 || c === 1;
+        styleCell(ws, XLSX, r, c, r === 0 ? ST.head : isContoh ? (mid ? ST.contohC : ST.contoh) : mid ? ST.center : ST.cell);
+      }
+    }
+    XLSX.utils.book_append_sheet(wb, ws, "Soal");
+
+    wb.Workbook = { Views: [{ activeTab: 0 }] }; // buka di sheet Petunjuk
     XLSX.writeFile(wb, `template-soal-${bank.kode}.xlsx`);
   }
 

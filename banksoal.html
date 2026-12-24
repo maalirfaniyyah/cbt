@@ -8,7 +8,7 @@
   <link rel="preconnect" href="https://fonts.googleapis.com" />
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
   <link href="https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:wght@400;500;600;700;800&display=swap" rel="stylesheet" />
-  <link rel="stylesheet" href="/assets/app.css?v=8" />
+  <link rel="stylesheet" href="/assets/app.css?v=9" />
 </head>
 <body data-roles="operator,guru" data-page-title="Bank Soal">
   <main class="content">
@@ -44,6 +44,7 @@
   <script src="/assets/multiselect.js?v=1"></script>
   <script src="/assets/editor.js?v=1"></script>
   <script src="/assets/komposisi.js?v=1"></script>
+  <script src="/assets/bahasa.js?v=1"></script>
   <script>
     (() => {
       if (!window.CBT_LAYOUT?.pageAllowed) return;
@@ -158,7 +159,7 @@
               return `<tr>
                 <td class="col-no">${i + 1}</td>
                 <td><b class="mono">${esc(r.kode)}</b>${r.nama ? `<br><small style="color:var(--text-muted)">${esc(r.nama)}</small>` : ""}</td>
-                <td>${esc(r.mapel?.nama || "-")}</td>
+                <td>${esc(r.mapel?.nama || "-")}${r.bahasa && r.bahasa !== "id" ? ` <span class="badge badge-muted" title="Bahasa soal">${r.bahasa.toUpperCase()}</span>` : ""}</td>
                 ${isOp ? `<td>${esc(r.guru?.nama || "-")}</td>` : ""}
                 <td>${esc(tingkatLabel[r.tingkat] || r.tingkat)}${kn.length ? ` <small style="color:var(--text-muted)">(${kn.length} kelas)</small>` : ""}</td>
                 <td>${CBT_KOMP.isSet(r.komposisi)
@@ -240,6 +241,9 @@
               : ""}
             <div class="field"><label for="bTingkat">Tingkat <span class="req">*</span></label>
               <select class="field-input" id="bTingkat"></select></div>
+            <div class="field"><label for="bBahasa">Bahasa soal</label>
+              <select class="field-input" id="bBahasa">${Object.entries(CBT_LANG.NAMA).map(([k, v]) => `<option value="${k}" ${k === (row?.bahasa || "id") ? "selected" : ""}>${v}</option>`).join("")}</select>
+              <small>Otomatis dari mapel; dipakai untuk perintah &amp; tombol saat ujian.</small></div>
             <div class="field bank-wide"><label>Kelas sasaran</label><div id="bKelas"></div>
               <small>Kosongkan bila berlaku untuk semua kelas di tingkat ini.</small></div>
           </div>
@@ -308,7 +312,16 @@
           if (!m) return;
           f("#bKode").value = `${m.kode}-${tingkatLabel[f("#bTingkat").value] || f("#bTingkat").value}-${M.aktif.semester === 1 ? "GJL" : "GNP"}`.toUpperCase();
         }
-        f("#bMapel").onchange = refreshTingkat;
+        f("#bMapel").onchange = () => {
+          const m = M.mapel.find((x) => String(x.id) === f("#bMapel").value);
+          if (m) f("#bBahasa").value = CBT_LANG.dariMapel(m.nama);
+          refreshTingkat();
+        };
+        // bank soal baru: bahasa langsung mengikuti mapel terpilih
+        if (!row) {
+          const m0 = M.mapel.find((x) => String(x.id) === f("#bMapel").value);
+          if (m0) f("#bBahasa").value = CBT_LANG.dariMapel(m0.nama);
+        }
         f("#bTingkat").onchange = () => {
           kelasMs = null;
           refreshKelas();
@@ -350,7 +363,8 @@
             jumlah_opsi: Number(f("#bOpsi").value),
             kode: f("#bKode").value.trim().toUpperCase().replace(/\s+/g, "-"),
             nama: f("#bNama").value.trim() || null,
-            komposisi: readKomp()
+            komposisi: readKomp(),
+            bahasa: f("#bBahasa").value
           };
           if (isOp) payload.guru_id = Number(f("#bGuru").value) || null;
           if (row) payload.status = f("#bStatus").value;

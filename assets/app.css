@@ -1973,3 +1973,37 @@ body.dark .tag.jab {
   color: #15803d;
   font-weight: 700;
 }
+
+/* Bahasa Arab: teks soal kanan-ke-kiri, huruf Arab lebih besar */
+.lang-ar .rte-area,
+.lang-ar .soal-html {
+  direction: rtl;
+  text-align: right;
+  font-family: "Noto Naskh Arabic", "Traditional Arabic", "Amiri", serif;
+  font-size: 1.35em;
+  line-height: 1.9;
+}
+.lang-ar .rte-area:empty::before {
+  font-family: "Plus Jakarta Sans", sans-serif;
+  font-size: 0.75em;
+}
+.soal-perintah {
+  font-style: italic;
+  font-weight: 600;
+  color: var(--primary-text);
+  margin-bottom: 6px;
+}
+.lang-ar .soal-perintah {
+  direction: rtl;
+  text-align: right;
+  font-family: "Noto Naskh Arabic", "Traditional Arabic", serif;
+  font-size: 1.2em;
+  font-style: normal;
+}
+.modal-body .soal-html p {
+  font-size: inherit;
+}
+.bs-toggle.bs-big button {
+  padding: 12px 34px;
+  font-size: 1rem;
+}

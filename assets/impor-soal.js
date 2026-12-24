@@ -29,11 +29,11 @@
 
   function jenisTipe(v) {
     const k = String(v ?? "").toLowerCase().replace(/[^a-z]/g, "");
-    if (!k || k === "pg" || k === "pilihanganda") return "pg";
-    if (k === "pgk" || k.startsWith("pgkompleks") || k.startsWith("pilihangandakompleks") || k === "kompleks") return "pg_kompleks";
-    if (k === "bs" || k.startsWith("benarsalah")) return "benar_salah";
-    if (k.startsWith("jodoh") || k.startsWith("menjodohkan")) return "menjodohkan";
-    if (k.startsWith("isian")) return "isian";
+    if (!k || k === "pg" || k === "pilihanganda" || k === "mc" || k === "multiplechoice") return "pg";
+    if (k === "pgk" || k.startsWith("pgkompleks") || k.startsWith("pilihangandakompleks") || k === "kompleks" || k === "ma" || k.startsWith("multipleanswer")) return "pg_kompleks";
+    if (k === "bs" || k.startsWith("benarsalah") || k === "tf" || k.startsWith("truefalse")) return "benar_salah";
+    if (k.startsWith("jodoh") || k.startsWith("menjodohkan") || k.startsWith("match")) return "menjodohkan";
+    if (k.startsWith("isian") || k.startsWith("short")) return "isian";
     if (k.startsWith("essay") || k.startsWith("esai") || k.startsWith("essai") || k.startsWith("uraian")) return "essay";
     return null;
   }
@@ -41,10 +41,10 @@
   function headerKey(h) {
     const k = String(h).trim().toLowerCase().replace(/[^a-z0-9]/g, "");
     if (k === "no" || k === "nomor") return "no";
-    if (k.startsWith("jenis") || k.startsWith("tipe")) return "jenis";
-    if (k.startsWith("pertanyaan") || k === "soal") return "q";
-    if (k.startsWith("kunci") || k.startsWith("jawabanbenar")) return "kunci";
-    const m = k.match(/^(?:opsi|pilihan)?([a-e])$/);
+    if (k.startsWith("jenis") || k.startsWith("tipe") || k.startsWith("type")) return "jenis";
+    if (k.startsWith("pertanyaan") || k === "soal" || k.startsWith("question")) return "q";
+    if (k.startsWith("kunci") || k.startsWith("jawabanbenar") || k === "key" || k.startsWith("answerkey")) return "kunci";
+    const m = k.match(/^(?:opsi|pilihan|option)?([a-e])$/);
     if (m) return `opsi_${m[1].toUpperCase()}`;
     return null;
   }
@@ -94,14 +94,16 @@
       else if (tipe === "pg" && keys.length > 1) errors.push("PG hanya satu kunci. Untuk jawaban lebih dari satu, isi Jenis = PGK");
       soal.kunci = tipe === "pg" ? keys[0] || null : keys.sort();
     } else if (tipe === "benar_salah") {
-      // Opsi A..E = pernyataan; kunci B/S urut pernyataan
-      const items = filled.map((L) => get(`opsi_${L}`));
-      const keys = splitKeys(get("kunci")).map((k) => (["B", "BENAR", "T", "TRUE"].includes(k) ? "B" : ["S", "SALAH", "F", "FALSE"].includes(k) ? "S" : "?"));
-      if (!items.length) errors.push("Tulis pernyataan di kolom Opsi A, B, C, ...");
-      if (keys.includes("?")) errors.push("Kunci hanya boleh B (benar) atau S (salah), contoh B,S,B");
-      else if (items.length && keys.length !== items.length) errors.push(`Ada ${items.length} pernyataan tapi ${keys.length} kunci`);
-      soal.opsi = items.map((t, i) => ({ kode: String(i + 1), teks: toHtml(t) }));
-      soal.kunci = Object.fromEntries(items.map((_, i) => [String(i + 1), keys[i]]).filter(([, v]) => v === "B" || v === "S"));
+      // satu soal = satu pernyataan (kolom Pertanyaan); kunci B/S (atau T/F)
+      const keys = splitKeys(get("kunci"));
+      const k = keys[0];
+      const v = ["B", "BENAR", "T", "TRUE", "SAHIH"].includes(k) ? "B" : ["S", "SALAH", "F", "FALSE"].includes(k) ? "S" : null;
+      if (filled.length) errors.push("Benar/Salah: tulis pernyataan di kolom Pertanyaan saja, kolom Opsi dikosongkan");
+      if (!keys.length) errors.push("Kunci kosong (isi B atau S)");
+      else if (keys.length > 1) errors.push("Benar/Salah hanya satu kunci: B atau S");
+      else if (!v) errors.push(`Kunci "${k}" tidak dikenal (isi B untuk benar, S untuk salah; template English: T/F)`);
+      soal.opsi = [];
+      soal.kunci = v;
     } else if (tipe === "menjodohkan") {
       // Opsi = "pernyataan = jawaban"; "= jawaban" saja = pengecoh. Urutan jawaban diacak.
       const kiri = [];
@@ -146,7 +148,7 @@
     const out = [];
     let found = false;
     for (const name of wb.SheetNames) {
-      if (/petunjuk/i.test(name)) continue;
+      if (/petunjuk|instruction/i.test(name)) continue;
       const rows = XLSX.utils.sheet_to_json(wb.Sheets[name], { header: 1, raw: false, defval: "" });
       const headIdx = rows.findIndex((r) => r.some((c) => headerKey(c) === "q"));
       if (headIdx < 0) continue;
@@ -197,80 +199,165 @@
     ws[ref].s = s;
   }
 
+  // Teks template per bahasa bank soal. "ar" memakai petunjuk Indonesia + contoh soal Arab.
+  function templateText(lang, n) {
+    const pad = (arr) => [...arr, ...Array(5 - arr.length).fill("")];
+    const L = OPSI[n - 1];
+    if (lang === "en") {
+      return {
+        sheetHelp: "Instructions",
+        sheetSoal: "Questions",
+        head: ["No", "Type", "Question", "Option A", "Option B", "Option C", "Option D", "Option E", "Key"],
+        kode: { pg: "MC", pg_kompleks: "MA", benar_salah: "TF", menjodohkan: "MATCH", isian: "SHORT", essay: "ESSAY" },
+        contoh: {
+          pg: ["She ___ to school every day.", ...pad(["go", "goes", "going", "gone", "went"].slice(0, n)), "B"],
+          pg_kompleks: ["Which words are verbs?", ...pad(["run", "happy", "write", "table", "sing"].slice(0, n)), n >= 5 ? "A,C,E" : "A,C"],
+          benar_salah: ["The sun rises in the east.", "", "", "", "", "", "T"],
+          menjodohkan: ["Match the words with their meanings.", "Big = Large", "Happy = Glad", "Fast = Quick", "= Slow", "", ""],
+          isian: ["The past tense of 'eat' is ...", "", "", "", "", "", "ate"],
+          essay: ["Describe your daily activities in at least five sentences.", "", "", "", "", "", "Uses simple present tense, at least 5 sentences"]
+        },
+        title: (kode) => `INSTRUCTIONS FOR THE QUESTION TEMPLATE — question bank ${kode}`,
+        aTitle: "A. STEPS",
+        steps: [
+          '1. Open the "Questions" sheet (tab below). Yellow rows are EXAMPLES: delete them or write over them.',
+          "2. One row = one question. Start below the column headers. Any order is fine; questions are sorted by type when imported.",
+          '3. Save the file (.xlsx). In the app open the question bank, click "Soal", then "Impor Excel", and choose this file.',
+          "4. Every row is checked. Rows with mistakes are explained and skipped; fix them and import again."
+        ],
+        bTitle: 'B. COLUMNS IN THE "QUESTIONS" SHEET',
+        bHead: ["Column", "Description"],
+        bRows: (kodes) => [
+          ["No", "Row number, only to help you."],
+          ["Type", `Question type: ${kodes}. Empty = MC.`],
+          ["Question", "Question text (required). New line inside a cell: Alt+Enter."],
+          ["Option A – E", "Depends on the question type (see table C)."],
+          ["Key", "Correct answer (see table C)."]
+        ],
+        cTitle: "C. HOW TO FILL IN EACH QUESTION TYPE",
+        cHead: ["Type", "Options A – E", "Key", "Key example"],
+        cRows: {
+          pg: ["MC — Multiple Choice (may be empty)", `Answer choices A to ${L}`, "One letter", "B"],
+          pg_kompleks: ["MA — Multiple Answers", `Answer choices A to ${L}`, "Several letters, separated by commas", "A,C"],
+          benar_salah: ["TF — True / False", "Leave empty (write the statement in Question)", "T (true) or F (false)", "T"],
+          menjodohkan: ["MATCH — Matching", 'Pairs "statement = answer". Distractor: "= answer"', "Leave empty", "(empty)"],
+          isian: ["SHORT — Short Answer", "Leave empty", "Correct answer; separate with ; if more than one", "ate; had eaten"],
+          essay: ["ESSAY", "Leave empty", "Scoring guide (optional)", "Uses simple present tense"]
+        },
+        dTitle: "D. NOTES",
+        notes: [
+          `• MC/MA in this question bank use ${n} options (A–${L}).${n < 5 ? " Leave the other option columns empty." : ""}`,
+          "• The score of each question is calculated automatically from the weight (%) in the question bank composition.",
+          "• Pictures, formulas and tables cannot be imported from Excel: add them in the question editor after importing.",
+          "• Numbers like 0.5 or 1/2: type an apostrophe first ( '1/2 ) so Excel does not change them.",
+          '• Do not rename the "Questions" sheet or its column headers.',
+          "• Upper/lower case in Type and Key does not matter (mc = MC, a,c = A,C)."
+        ]
+      };
+    }
+    const ar = lang === "ar";
+    return {
+      sheetHelp: "Petunjuk",
+      sheetSoal: "Soal",
+      head: HEAD,
+      kode: KODE_JENIS,
+      contoh: ar
+        ? {
+            pg: ["ما معنى كلمة «كِتَاب»؟", ...pad(["buku", "pena", "meja", "pintu", "tas"].slice(0, n)), "A"],
+            pg_kompleks: ["أيّ الكلمات الآتية اسم؟", ...pad(["بَيْتٌ", "كَتَبَ", "قَلَمٌ", "ذَهَبَ", "شَجَرَةٌ"].slice(0, n)), n >= 5 ? "A,C,E" : "A,C"],
+            benar_salah: ["الشَّمْسُ تَطْلُعُ مِنَ الْمَشْرِقِ", "", "", "", "", "", "B"],
+            menjodohkan: ["صِل الكلمة بمعناها.", "كِتَابٌ = buku", "قَلَمٌ = pena", "بَيْتٌ = rumah", "= sekolah", "", ""],
+            isian: ["جمع كلمة «كِتَاب» هو ...", "", "", "", "", "", "كُتُب; كتب"],
+            essay: ["اكتب خمس جمل عن أسرتك.", "", "", "", "", "", "Minimal 5 kalimat, tata bahasa benar"]
+          }
+        : {
+            pg: ["Hasil dari 2 + 3 x 4 adalah ...", ...pad(["14", "20", "24", "10", "9"].slice(0, n)), "A"],
+            pg_kompleks: ["Manakah yang termasuk bilangan prima?", ...pad(["2", "4", "7", "9", "11"].slice(0, n)), n >= 5 ? "A,C,E" : "A,C"],
+            benar_salah: ["Matahari terbit dari arah timur.", "", "", "", "", "", "B"],
+            menjodohkan: ["Pasangkan provinsi dengan ibukotanya.", "Jawa Barat = Bandung", "Jawa Tengah = Semarang", "Jawa Timur = Surabaya", "= Serang", "", ""],
+            isian: ["Ibukota negara Indonesia adalah ...", "", "", "", "", "", "Jakarta; DKI Jakarta"],
+            essay: ["Jelaskan proses terjadinya hujan!", "", "", "", "", "", "Penguapan, kondensasi, presipitasi"]
+          },
+      title: (kode) => `PETUNJUK PENGISIAN TEMPLATE SOAL — bank soal ${kode}`,
+      aTitle: "A. LANGKAH",
+      steps: [
+        '1. Buka sheet "Soal" (tab di bawah). Baris berwarna kuning adalah CONTOH: hapus atau timpa dengan soal Anda.',
+        "2. Satu baris = satu soal. Isi mulai baris di bawah judul kolom. Urutan bebas; saat impor soal diurutkan per jenis (PG dulu).",
+        '3. Simpan file (.xlsx), lalu di aplikasi buka bank soal, klik tombol "Soal", lalu tombol "Impor Excel", dan pilih file ini.',
+        "4. Aplikasi mengecek setiap baris. Baris yang salah diberi keterangan dan dilewati; perbaiki lalu impor lagi."
+      ],
+      bTitle: "B. ARTI KOLOM DI SHEET SOAL",
+      bHead: ["Kolom", "Keterangan"],
+      bRows: (kodes) => [
+        ["No", "Nomor urut, hanya untuk memudahkan Anda."],
+        ["Jenis", `Jenis soal: ${kodes}. Dikosongkan = PG.`],
+        ["Pertanyaan", "Teks soal (wajib). Pindah baris di dalam sel: tekan Alt+Enter."],
+        ["Opsi A – E", "Isinya tergantung jenis soal (lihat tabel C)."],
+        ["Kunci", "Jawaban benar (lihat tabel C)."]
+      ],
+      cTitle: "C. CARA MENGISI TIAP JENIS SOAL",
+      cHead: ["Jenis", "Opsi A – E diisi", "Kunci diisi", "Contoh kunci"],
+      cRows: {
+        pg: ["PG (boleh dikosongkan)", `Pilihan jawaban A sampai ${L}`, "Satu huruf", "B"],
+        pg_kompleks: ["PGK", `Pilihan jawaban A sampai ${L}`, "Beberapa huruf, pisahkan koma", "A,C"],
+        benar_salah: ["BS", "Dikosongkan (pernyataan ditulis di kolom Pertanyaan)", "B (benar) atau S (salah)", "B"],
+        menjodohkan: ["JODOH", 'Pasangan "pernyataan = jawaban". Pengecoh ditulis "= jawaban"', "Tidak perlu diisi", "(kosong)"],
+        isian: ["ISIAN", "Dikosongkan", "Jawaban benar; pisahkan ; bila lebih dari satu", ar ? "كُتُب; كتب" : "Jakarta; DKI Jakarta"],
+        essay: ["ESSAY", "Dikosongkan", "Pedoman penilaian (boleh kosong)", "Penguapan, kondensasi, presipitasi"]
+      },
+      dTitle: "D. CATATAN",
+      notes: [
+        `• PG/PGK di bank soal ini memakai ${n} opsi (A–${L}).${n < 5 ? " Kolom opsi sisanya dikosongkan." : ""}`,
+        "• Nilai tiap soal dihitung otomatis dari bobot % di komposisi bank soal.",
+        ...(ar ? ["• Bank soal Bahasa Arab: teks Arab di Pertanyaan, Opsi, dan Kunci ditampilkan kanan-ke-kiri saat ujian. Harakat boleh dipakai."] : []),
+        "• Gambar, rumus, dan tabel tidak bisa lewat Excel: sisipkan lewat editor soal setelah impor.",
+        "• Angka seperti 0,5 atau 1/2 ketik dengan awalan tanda petik ( '0,5 ) agar tidak diubah otomatis oleh Excel.",
+        '• Jangan mengubah nama sheet "Soal" dan judul kolomnya.',
+        "• Huruf besar/kecil pada Jenis dan Kunci tidak berpengaruh (pgk = PGK, a,c = A,C)."
+      ]
+    };
+  }
+
   async function downloadTemplate(bank) {
     const XLSX = await loadXlsx();
     const n = bank.jumlah_opsi || 5;
+    const lang = window.CBT_LANG ? CBT_LANG.kode(bank.bahasa) : "id";
+    const X = templateText(lang, n);
     const komp = CBT_KOMP.norm(bank.komposisi);
     const set = CBT_KOMP.isSet(bank.komposisi);
-    const pad = (arr) => [...arr, ...Array(5 - arr.length).fill("")];
-    const contoh = {
-      pg: ["Hasil dari 2 + 3 x 4 adalah ...", ...pad(["14", "20", "24", "10", "9"].slice(0, n)), "A"],
-      pg_kompleks: ["Manakah yang termasuk bilangan prima?", ...pad(["2", "4", "7", "9", "11"].slice(0, n)), n >= 5 ? "A,C,E" : "A,C"],
-      benar_salah: ["Tentukan benar atau salah pernyataan berikut.", "Matahari terbit dari timur", "1 jam = 100 menit", "Air mendidih pada suhu 100 °C", "", "", "B,S,B"],
-      menjodohkan: ["Pasangkan provinsi dengan ibukotanya.", "Jawa Barat = Bandung", "Jawa Tengah = Semarang", "Jawa Timur = Surabaya", "= Serang", "", ""],
-      isian: ["Ibukota negara Indonesia adalah ...", "", "", "", "", "", "Jakarta; DKI Jakarta"],
-      essay: ["Jelaskan proses terjadinya hujan!", "", "", "", "", "", "Penguapan, kondensasi, presipitasi"]
-    };
     const tipes = ORDER.filter((t) => !set || komp[t].jml > 0);
     const wb = XLSX.utils.book_new();
 
     // ================= Sheet 1: Petunjuk (dibuka pertama) =================
-    const help = []; // [baris, gaya, merge?]
+    const help = [];
     const push = (row, style, merge = false) => help.push({ row, style, merge });
-    push([`PETUNJUK PENGISIAN TEMPLATE SOAL — bank soal ${bank.kode}`], "title", true);
+    push([X.title(bank.kode)], "title", true);
     push([""]);
-    push(["A. LANGKAH"], "section", true);
-    [
-      '1. Buka sheet "Soal" (tab di bawah). Baris berwarna kuning adalah CONTOH: hapus atau timpa dengan soal Anda.',
-      "2. Satu baris = satu soal. Isi mulai baris di bawah judul kolom. Urutan bebas; saat impor soal diurutkan per jenis (PG dulu).",
-      '3. Simpan file (.xlsx), lalu di aplikasi buka bank soal, klik tombol "Soal", lalu tombol "Impor Excel", dan pilih file ini.',
-      "4. Aplikasi mengecek setiap baris. Baris yang salah diberi keterangan dan dilewati; perbaiki lalu impor lagi."
-    ].forEach((t) => push([t], "text", true));
+    push([X.aTitle], "section", true);
+    X.steps.forEach((t) => push([t], "text", true));
     push([""]);
-    push(["B. ARTI KOLOM DI SHEET SOAL"], "section", true);
+    push([X.bTitle], "section", true);
     const artiStart = help.length;
-    push(["Kolom", "Keterangan"], "head");
-    [
-      ["No", "Nomor urut, hanya untuk memudahkan Anda."],
-      ["Jenis", `Jenis soal: ${tipes.map((t) => KODE_JENIS[t]).join(", ")}. Dikosongkan = PG.`],
-      ["Pertanyaan", "Teks soal (wajib). Pindah baris di dalam sel: tekan Alt+Enter."],
-      ["Opsi A – E", "Isinya tergantung jenis soal (lihat tabel C)."],
-      ["Kunci", "Jawaban benar (lihat tabel C)."]
-    ].forEach((r) => push(r, "row2"));
+    push(X.bHead, "head");
+    X.bRows(tipes.map((t) => X.kode[t]).join(", ")).forEach((r) => push(r, "row2"));
     const artiEnd = help.length;
     push([""]);
-    push(["C. CARA MENGISI TIAP JENIS SOAL"], "section", true);
+    push([X.cTitle], "section", true);
     const jenisStart = help.length;
-    push(["Jenis", "Opsi A – E diisi", "Kunci diisi", "Contoh kunci"], "head");
-    const rowsHelp = {
-      pg: ["PG (boleh dikosongkan)", `Pilihan jawaban A sampai ${OPSI[n - 1]}`, "Satu huruf", "B"],
-      pg_kompleks: ["PGK", `Pilihan jawaban A sampai ${OPSI[n - 1]}`, "Beberapa huruf, pisahkan koma", "A,C"],
-      benar_salah: ["BS", "Pernyataan (boleh 1 sampai 5)", "B atau S, urut sesuai pernyataan", "B,S,B"],
-      menjodohkan: ["JODOH", 'Pasangan "pernyataan = jawaban". Pengecoh ditulis "= jawaban"', "Tidak perlu diisi", "(kosong)"],
-      isian: ["ISIAN", "Dikosongkan", "Jawaban benar; pisahkan ; bila lebih dari satu", "Jakarta; DKI Jakarta"],
-      essay: ["ESSAY", "Dikosongkan", "Pedoman penilaian (boleh kosong)", "Penguapan, kondensasi, presipitasi"]
-    };
-    tipes.forEach((t) => push(rowsHelp[t], "row4"));
+    push(X.cHead, "head");
+    tipes.forEach((t) => push(X.cRows[t], "row4"));
     const jenisEnd = help.length;
     push([""]);
-    push(["D. CATATAN"], "section", true);
-    [
-      `• PG/PGK di bank soal ini memakai ${n} opsi (A–${OPSI[n - 1]}).${n < 5 ? " Kolom opsi sisanya dikosongkan." : ""}`,
-      "• Nilai tiap soal dihitung otomatis dari bobot % di komposisi bank soal.",
-      "• Gambar, rumus, dan tabel tidak bisa lewat Excel: sisipkan lewat editor soal setelah impor.",
-      "• Angka seperti 0,5 atau 1/2 ketik dengan awalan tanda petik ( '0,5 ) agar tidak diubah otomatis oleh Excel.",
-      '• Jangan mengubah nama sheet "Soal" dan judul kolomnya.',
-      "• Huruf besar/kecil pada Jenis dan Kunci tidak berpengaruh (pgk = PGK, a,c = A,C)."
-    ].forEach((t) => push([t], "text", true));
+    push([X.dTitle], "section", true);
+    X.notes.forEach((t) => push([t], "text", true));
 
     const wsHelp = XLSX.utils.aoa_to_sheet(help.map((h) => h.row));
-    wsHelp["!cols"] = [{ wch: 24 }, { wch: 48 }, { wch: 42 }, { wch: 26 }];
+    wsHelp["!cols"] = [{ wch: 26 }, { wch: 48 }, { wch: 42 }, { wch: 26 }];
     wsHelp["!merges"] = [];
     help.forEach((h, r) => {
       if (h.merge) wsHelp["!merges"].push({ s: { r, c: 0 }, e: { r, c: 3 } });
       if (h.style === "title" || h.style === "section" || h.style === "text") styleCell(wsHelp, XLSX, r, 0, ST[h.style]);
     });
-    // tabel B: keterangan digabung kolom B–D
     for (let r = artiStart; r < artiEnd; r++) {
       wsHelp["!merges"].push({ s: { r, c: 1 }, e: { r, c: 3 } });
       for (let c = 0; c < 4; c++) styleCell(wsHelp, XLSX, r, c, r === artiStart ? ST.head : c === 0 ? { ...ST.cell, font: { bold: true } } : ST.cell);
@@ -278,25 +365,29 @@
     for (let r = jenisStart; r < jenisEnd; r++)
       for (let c = 0; c < 4; c++) styleCell(wsHelp, XLSX, r, c, r === jenisStart ? ST.head : c === 0 ? { ...ST.cell, font: { bold: true } } : ST.cell);
     wsHelp["!rows"] = help.map((h) => (h.style === "title" ? { hpt: 24 } : h.style === "text" ? { hpt: 30 } : {}));
-    XLSX.utils.book_append_sheet(wb, wsHelp, "Petunjuk");
+    XLSX.utils.book_append_sheet(wb, wsHelp, X.sheetHelp);
 
     // ================= Sheet 2: Soal (tabel bergaris) =================
-    const data = [HEAD];
-    tipes.forEach((t, i) => data.push([i + 1, KODE_JENIS[t], ...contoh[t]]));
+    const data = [X.head];
+    tipes.forEach((t, i) => data.push([i + 1, X.kode[t], ...X.contoh[t]]));
     for (let no = tipes.length + 1; no <= SOAL_ROWS; no++) data.push([no]);
     const ws = XLSX.utils.aoa_to_sheet(data);
     ws["!cols"] = [5, 9, 48, 22, 22, 22, 22, 22, 18].map((wch) => ({ wch }));
     ws["!rows"] = [{ hpt: 22 }];
+    // bank soal Arab: kolom teks (Pertanyaan s.d. Kunci) kanan-ke-kiri, huruf lebih besar
+    const rtlText = (s) => ({ ...s, alignment: { ...s.alignment, horizontal: "right", readingOrder: 2 }, font: { ...(s.font || {}), name: "Traditional Arabic", sz: 14 } });
     for (let r = 0; r < data.length; r++) {
       const isContoh = r >= 1 && r <= tipes.length;
-      for (let c = 0; c < HEAD.length; c++) {
+      for (let c = 0; c < X.head.length; c++) {
         const mid = c === 0 || c === 1;
-        styleCell(ws, XLSX, r, c, r === 0 ? ST.head : isContoh ? (mid ? ST.contohC : ST.contoh) : mid ? ST.center : ST.cell);
+        let s = r === 0 ? ST.head : isContoh ? (mid ? ST.contohC : ST.contoh) : mid ? ST.center : ST.cell;
+        if (lang === "ar" && r > 0 && !mid && c < X.head.length - 1) s = rtlText(s);
+        styleCell(ws, XLSX, r, c, s);
       }
     }
-    XLSX.utils.book_append_sheet(wb, ws, "Soal");
+    XLSX.utils.book_append_sheet(wb, ws, X.sheetSoal);
 
-    wb.Workbook = { Views: [{ activeTab: 0 }] }; // buka di sheet Petunjuk
+    wb.Workbook = { Views: [{ activeTab: 0 }] }; // buka di sheet petunjuk
     XLSX.writeFile(wb, `template-soal-${bank.kode}.xlsx`);
   }
 
@@ -358,7 +449,8 @@
     const kunciText = (s) => {
       if (s.tipe === "pg") return s.kunci || "-";
       if (s.tipe === "pg_kompleks") return (s.kunci || []).join(", ") || "-";
-      if (s.tipe === "benar_salah" || s.tipe === "menjodohkan")
+      if (s.tipe === "benar_salah") return s.kunci === "B" ? "B (benar)" : s.kunci === "S" ? "S (salah)" : "-";
+      if (s.tipe === "menjodohkan")
         return Object.entries(s.kunci || {}).map(([k, v]) => `${k}-${v}`).join(", ") || "-";
       if (s.tipe === "isian") return (s.kunci || []).join(" / ");
       return s.kunci?.pedoman ? "(ada pedoman)" : "-";

@@ -8,7 +8,8 @@
   <link rel="preconnect" href="https://fonts.googleapis.com" />
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
   <link href="https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:wght@400;500;600;700;800&display=swap" rel="stylesheet" />
-  <link rel="stylesheet" href="/assets/app.css?v=8" />
+  <link href="https://fonts.googleapis.com/css2?family=Noto+Naskh+Arabic:wght@400;700&display=swap" rel="stylesheet" />
+  <link rel="stylesheet" href="/assets/app.css?v=9" />
 </head>
 <body data-roles="operator,guru" data-page-title="Bank Soal">
   <main class="content">
@@ -44,7 +45,8 @@
   <script src="/assets/crud.js?v=6"></script>
   <script src="/assets/editor.js?v=1"></script>
   <script src="/assets/komposisi.js?v=1"></script>
-  <script src="/assets/impor-soal.js?v=1"></script>
+  <script src="/assets/bahasa.js?v=1"></script>
+  <script src="/assets/impor-soal.js?v=3"></script>
   <script>
     (() => {
       if (!window.CBT_LAYOUT?.pageAllowed) return;
@@ -63,6 +65,10 @@
         essay: "Uraian / Essay"
       };
       const ABJAD = "ABCDEFGHIJ".split("");
+      // label konten mengikuti bahasa bank soal (id / en / ar)
+      const L = () => CBT_LANG.t(bank?.bahasa);
+      const TL = (t) => L().tipe[t] || TIPE[t];
+      const lbl = (txt) => `<label class="lbl" style="font-weight:700;font-size:0.85rem;display:block;margin-bottom:6px">${txt}`;
 
       let bank = null;
       let list = []; // soal tersimpan, urut nomor
@@ -76,7 +82,7 @@
         s.tipe === "essay" ||
         (s.tipe === "pg" && s.kunci) ||
         (s.tipe === "pg_kompleks" && Array.isArray(s.kunci) && s.kunci.length) ||
-        (s.tipe === "benar_salah" && s.kunci && Object.keys(s.kunci).length) ||
+        (s.tipe === "benar_salah" && (s.kunci === "B" || s.kunci === "S" || (s.kunci && typeof s.kunci === "object" && Object.keys(s.kunci).length))) ||
         (s.tipe === "isian" && Array.isArray(s.kunci) && s.kunci.length) ||
         (s.tipe === "menjodohkan" && s.kunci && s.opsi?.kiri?.length && s.opsi.kiri.every((k) => s.kunci[k.kode]));
 
@@ -209,7 +215,7 @@
         const idx = cur?.id ? list.findIndex((s) => s.id === cur.id) : -1;
         page.querySelector("#nums").innerHTML =
           list
-            .map((s, i) => `<button type="button" data-i="${i}" class="${i === idx ? "on" : ""} ${s.tipe === "essay" ? "essay" : ""} ${hasKey(s) ? "" : "nokey"}" title="${esc(TIPE[s.tipe])}">${i + 1}</button>`)
+            .map((s, i) => `<button type="button" data-i="${i}" class="${i === idx ? "on" : ""} ${s.tipe === "essay" ? "essay" : ""} ${hasKey(s) ? "" : "nokey"}" title="${esc(TL(s.tipe))}">${i + 1}</button>`)
             .join("") + (cur && !cur.id ? `<button type="button" class="on" disabled>${list.length + 1}</button>` : "");
       }
 
@@ -236,9 +242,20 @@
 
       function open(i) {
         cur = i >= 0 && list[i] ? structuredClone(list[i]) : blank();
+        // Benar/Salah format lama (beberapa pernyataan) → satu pernyataan di kolom pertanyaan
+        const lama = cur.tipe === "benar_salah" && Array.isArray(cur.opsi) && cur.opsi.length;
+        if (lama) {
+          cur.pertanyaan = (cur.pertanyaan || "") + cur.opsi.map((o) => o.teks).join("");
+          cur.kunci = cur.kunci?.[cur.opsi[0].kode] || null;
+          cur.opsi = [];
+        }
         buildForm();
         renderNums();
         dirty = false;
+        if (lama) {
+          markDirty();
+          toast("Soal Benar/Salah ini masih format lama (beberapa pernyataan). Pernyataannya digabung ke pertanyaan: sisakan satu, pilih Benar/Salah, lalu Simpan.", true);
+        }
         window.scrollTo({ top: 0, behavior: "smooth" });
       }
 
@@ -258,17 +275,18 @@
       // ---------------------------------------------------------------- form
       function buildForm() {
         const form = page.querySelector("#form");
+        form.classList.toggle("lang-ar", CBT_LANG.rtl(bank.bahasa));
         const nomor = cur.id ? list.findIndex((s) => s.id === cur.id) + 1 : list.length + 1;
         form.innerHTML = `
           <div class="soal-row">
             <h3 style="margin:0;flex:1;min-width:160px">Soal nomor ${nomor}${cur.id ? "" : " (baru)"}<span id="dirty"></span></h3>
             <div class="field" style="max-width:280px"><label for="sTipe">Tipe soal</label>
               <select class="field-input" id="sTipe">${tipeChoices()
-                .map(({ t, full }) => `<option value="${t}" ${t === cur.tipe ? "selected" : ""} ${full && t !== cur.tipe ? "disabled" : ""}>${TIPE[t]}${kompSet() ? ` (${countOf(t)}/${target(t)})` : ""}${full && t !== cur.tipe ? " — penuh" : ""}</option>`)
+                .map(({ t, full }) => `<option value="${t}" ${t === cur.tipe ? "selected" : ""} ${full && t !== cur.tipe ? "disabled" : ""}>${TL(t)}${kompSet() ? ` (${countOf(t)}/${target(t)})` : ""}${full && t !== cur.tipe ? " — penuh" : ""}</option>`)
                 .join("")}</select>
               <small id="nilaiInfo"></small></div>
           </div>
-          <div><label class="lbl" style="font-weight:700;font-size:0.85rem;display:block;margin-bottom:6px">Pertanyaan</label><div id="edQ"></div></div>
+          <div>${lbl(L().pertanyaan)}</label><div id="edQ"></div></div>
           <div id="answerBox"></div>
           <div class="form-error" role="alert" id="formErr"></div>
           <div class="soal-actions">
@@ -331,7 +349,7 @@
           const multi = t === "pg_kompleks";
           const keys = multi ? (Array.isArray(cur.kunci) ? cur.kunci : []) : [cur.kunci];
           box.innerHTML = `<label class="lbl" style="font-weight:700;font-size:0.85rem;display:block;margin-bottom:6px">
-              Pilihan jawaban — ${multi ? "centang <b>semua</b> jawaban yang benar" : "klik huruf jawaban yang benar"}</label>
+              <bdi>${L().opsi}</bdi> — ${multi ? "centang <b>semua</b> jawaban yang benar" : "klik huruf jawaban yang benar"}</label>
             <div style="display:flex;flex-direction:column;gap:10px">${letters()
               .map(
                 (L) => `<div class="opsi-item ${keys.includes(L) ? "kunci" : ""}" data-l="${L}">
@@ -351,45 +369,20 @@
             markDirty();
           };
         } else if (t === "benar_salah") {
-          const items = cur.opsi?.length ? cur.opsi : [{ kode: "1", teks: "" }, { kode: "2", teks: "" }, { kode: "3", teks: "" }];
-          box.innerHTML = `<label class="lbl" style="font-weight:700;font-size:0.85rem;display:block;margin-bottom:6px">
-            Pernyataan — tentukan <b>Benar</b> atau <b>Salah</b> untuk setiap pernyataan</label>
-            <div id="bsList" style="display:flex;flex-direction:column;gap:10px"></div>
-            <button type="button" class="btn btn-ghost btn-sm" id="bsAdd" style="margin-top:10px">+ Pernyataan</button>`;
-          const listEl = box.querySelector("#bsList");
-          const addRow = (teks = "", val = null) => {
-            const row = document.createElement("div");
-            row.className = "bs-item";
-            row.innerHTML = `<b></b><div class="ed-bs"></div>
-              <div class="bs-toggle"><button type="button" data-v="B">Benar</button><button type="button" data-v="S">Salah</button></div>
-              <button type="button" class="btn btn-sm btn-ghost" data-rm title="Hapus pernyataan">✕</button>`;
-            listEl.appendChild(row);
-            const entry = { row, val, e: CBT_EDITOR.create(row.querySelector(".ed-bs"), { html: teks, bankId, compact: true, placeholder: "Tulis pernyataan", onChange: markDirty }) };
-            const paint = () => row.querySelectorAll(".bs-toggle button").forEach((b) => b.classList.toggle("on", b.dataset.v === entry.val));
-            row.querySelector(".bs-toggle").onclick = (e) => {
-              const v = e.target.closest("button")?.dataset.v;
-              if (!v) return;
-              entry.val = v;
-              paint();
-              markDirty();
-            };
-            row.querySelector("[data-rm]").onclick = () => {
-              if (ed.bs.length <= 1) return toast("Minimal satu pernyataan.", true);
-              ed.bs = ed.bs.filter((x) => x !== entry);
-              row.remove();
-              numberBs();
-              markDirty();
-            };
+          // satu soal = satu pernyataan (ditulis di kolom pertanyaan); kunci "B" atau "S"
+          ed.bsVal = cur.kunci === "B" || cur.kunci === "S" ? cur.kunci : null;
+          box.innerHTML = `${lbl(`<bdi>${L().jawabanBenar}</bdi>`)}</label>
+            <div class="bs-toggle bs-big"><button type="button" data-v="B">${L().benar}</button><button type="button" data-v="S">${L().salah}</button></div>
+            <small style="display:block;margin-top:6px;color:var(--text-muted)">Tulis pernyataannya di kolom <b><bdi>${L().pertanyaan}</bdi></b> di atas, lalu pilih apakah pernyataan itu benar atau salah.</small>`;
+          const paint = () => box.querySelectorAll(".bs-toggle button").forEach((b) => b.classList.toggle("on", b.dataset.v === ed.bsVal));
+          box.querySelector(".bs-toggle").onclick = (e) => {
+            const v = e.target.closest("button")?.dataset.v;
+            if (!v) return;
+            ed.bsVal = v;
             paint();
-            ed.bs.push(entry);
-            numberBs();
-          };
-          const numberBs = () => ed.bs.forEach((x, i) => (x.row.querySelector("b").textContent = i + 1));
-          items.forEach((o) => addRow(o.teks, cur.kunci?.[o.kode] || null));
-          box.querySelector("#bsAdd").onclick = () => {
-            addRow();
             markDirty();
           };
+          paint();
         } else if (t === "menjodohkan") {
           const src = cur.opsi && !Array.isArray(cur.opsi) ? cur.opsi : {};
           const kiri = src.kiri?.length ? src.kiri : ["1", "2", "3"].map((kode) => ({ kode, teks: "" }));
@@ -397,9 +390,9 @@
           box.innerHTML = `<label class="lbl" style="font-weight:700;font-size:0.85rem;display:block;margin-bottom:10px">
               Pasangkan setiap pernyataan dengan jawaban yang tepat</label>
             <div class="jodoh-wrap">
-              <div class="jodoh-col"><h4>Pernyataan <small>(kiri)</small></h4><div id="jkList"></div>
+              <div class="jodoh-col"><h4><bdi>${L().kiri}</bdi> <small>(kiri)</small></h4><div id="jkList"></div>
                 <button type="button" class="btn btn-ghost btn-sm" id="jkAdd">+ Pernyataan</button></div>
-              <div class="jodoh-col"><h4>Jawaban <small>(kanan, boleh lebih banyak sebagai pengecoh)</small></h4><div id="jnList"></div>
+              <div class="jodoh-col"><h4><bdi>${L().kanan}</bdi> <small>(kanan, boleh lebih banyak sebagai pengecoh)</small></h4><div id="jnList"></div>
                 <button type="button" class="btn btn-ghost btn-sm" id="jnAdd">+ Jawaban</button></div>
             </div>`;
           const jkList = box.querySelector("#jkList");
@@ -438,7 +431,7 @@
             const row = document.createElement("div");
             row.className = "jodoh-item";
             row.innerHTML = `<b></b><div class="ed-j"></div><button type="button" class="btn btn-sm btn-ghost" title="Hapus pernyataan">✕</button>
-              <div class="jodoh-pair">Pasangan: <select class="field-input"></select></div>`;
+              <div class="jodoh-pair">${L().pasangan}: <select class="field-input"></select></div>`;
             jkList.appendChild(row);
             const entry = { row, pair, e: CBT_EDITOR.create(row.querySelector(".ed-j"), { html: teks, bankId, compact: true, placeholder: "Tulis pernyataan", onChange: markDirty }) };
             row.querySelector("button").onclick = () => {
@@ -473,13 +466,13 @@
           };
         } else if (t === "isian") {
           const ans = Array.isArray(cur.kunci) ? cur.kunci.join("; ") : "";
-          box.innerHTML = `<div class="field"><label for="sIsian">Jawaban yang benar <span class="req">*</span></label>
+          box.innerHTML = `<div class="field"><label for="sIsian"><bdi>${L().jawabanBenar}</bdi> <span class="req">*</span></label>
             <input class="field-input" id="sIsian" value="${esc(ans)}" placeholder="contoh: Jakarta; DKI Jakarta" autocomplete="off" />
             <small>Pisahkan dengan titik koma ( ; ) bila ada beberapa jawaban yang diterima. Huruf besar/kecil dan spasi berlebih diabaikan saat menilai.</small></div>`;
           box.querySelector("#sIsian").oninput = markDirty;
         } else {
           box.innerHTML = `<label class="lbl" style="font-weight:700;font-size:0.85rem;display:block;margin-bottom:6px">
-            Kunci / pedoman penilaian <small style="font-weight:400;color:var(--text-muted)">(opsional, hanya terlihat guru saat menilai)</small></label><div id="edPed"></div>`;
+            <bdi>${L().pedoman}</bdi> <small style="font-weight:400;color:var(--text-muted)">(opsional, hanya terlihat guru saat menilai)</small></label><div id="edPed"></div>`;
           ed.pedoman = CBT_EDITOR.create(box.querySelector("#edPed"), {
             html: cur.kunci?.pedoman || "",
             bankId,
@@ -509,8 +502,8 @@
           const checked = [...page.querySelectorAll('#answerBox input[name="kunci"]:checked')].map((i) => i.value);
           cur.kunci = t === "pg" ? checked[0] || null : checked;
         } else if (t === "benar_salah") {
-          cur.opsi = ed.bs.map((x, i) => ({ kode: String(i + 1), teks: x.e.get() }));
-          cur.kunci = Object.fromEntries(ed.bs.map((x, i) => [String(i + 1), x.val]).filter(([, v]) => v));
+          cur.opsi = [];
+          cur.kunci = ed.bsVal || null;
         } else if (t === "menjodohkan") {
           cur.opsi = {
             kiri: ed.jk.map((x, i) => ({ kode: String(i + 1), teks: x.e.get() })),
@@ -539,8 +532,7 @@
           if (t === "pg_kompleks" && cur.kunci.length < 1) return "Centang minimal satu jawaban yang benar.";
         }
         if (t === "benar_salah") {
-          if (ed.bs.some((x) => x.e.isEmpty())) return "Ada pernyataan yang masih kosong.";
-          if (ed.bs.some((x) => !x.val)) return "Tentukan Benar/Salah untuk setiap pernyataan.";
+          if (!ed.bsVal) return `Pilih ${L().benar} atau ${L().salah}.`;
         }
         if (t === "menjodohkan") {
           if (ed.jk.some((x) => x.e.isEmpty())) return "Ada pernyataan yang masih kosong.";
@@ -662,6 +654,8 @@
         const m = createModal();
         m.el.querySelector(".modal").classList.add("modal-wide");
         m.head.textContent = `${bank.kode} — ${list.length} soal`;
+        m.body.classList.toggle("lang-ar", CBT_LANG.rtl(bank.bahasa));
+        m.body.dir = CBT_LANG.rtl(bank.bahasa) ? "rtl" : "ltr";
         m.body.innerHTML = list.length
           ? list
               .map((s, i) => {
@@ -669,8 +663,10 @@
                 if (s.tipe === "pg" || s.tipe === "pg_kompleks") {
                   const keys = Array.isArray(s.kunci) ? s.kunci : [s.kunci];
                   ans = s.opsi.map((o) => `<div style="display:flex;gap:8px;margin:4px 0;${keys.includes(o.kode) ? "color:#15803d;font-weight:700" : ""}"><b>${o.kode}.</b><div class="soal-html" data-h="opsi" data-s="${i}" data-k="${o.kode}"></div></div>`).join("");
+                } else if (s.tipe === "benar_salah" && (s.kunci === "B" || s.kunci === "S")) {
+                  ans = `<span class="badge ${s.kunci === "B" ? "badge-success" : "badge-danger"}">${s.kunci === "B" ? L().benar : L().salah}</span>`;
                 } else if (s.tipe === "benar_salah") {
-                  ans = s.opsi.map((o) => `<div style="display:flex;gap:8px;margin:4px 0"><b>${o.kode}.</b><div class="soal-html" style="flex:1" data-h="opsi" data-s="${i}" data-k="${o.kode}"></div><span class="badge ${s.kunci?.[o.kode] === "B" ? "badge-success" : "badge-danger"}">${s.kunci?.[o.kode] === "B" ? "Benar" : s.kunci?.[o.kode] === "S" ? "Salah" : "?"}</span></div>`).join("");
+                  ans = (s.opsi || []).map((o) => `<div style="display:flex;gap:8px;margin:4px 0"><b>${o.kode}.</b><div class="soal-html" style="flex:1" data-h="opsi" data-s="${i}" data-k="${o.kode}"></div><span class="badge ${s.kunci?.[o.kode] === "B" ? "badge-success" : "badge-danger"}">${s.kunci?.[o.kode] === "B" ? L().benar : s.kunci?.[o.kode] === "S" ? L().salah : "?"}</span></div>`).join("");
                 } else if (s.tipe === "menjodohkan") {
                   const kiri = s.opsi?.kiri || [];
                   const kanan = s.opsi?.kanan || [];
@@ -685,9 +681,10 @@
                 }
                 return `<div style="padding:12px 0;border-bottom:1px solid var(--border)">
                   <div style="display:flex;gap:10px"><b>${i + 1}.</b><div style="flex:1">
+                    ${i === 0 || list[i - 1].tipe !== s.tipe ? `<div class="soal-perintah">${esc(L().perintah[s.tipe] || "")}</div>` : ""}
                     <div class="soal-html" data-h="q" data-s="${i}"></div>
                     <div style="margin-top:6px">${ans}</div>
-                    <small style="color:var(--text-muted)">${esc(TIPE[s.tipe])}</small>
+                    <small style="color:var(--text-muted)">${esc(TL(s.tipe))}${bank.bahasa && bank.bahasa !== "id" ? ` · ${esc(CBT_LANG.NAMA[bank.bahasa])}` : ""}</small>
                   </div></div></div>`;
               })
               .join("")

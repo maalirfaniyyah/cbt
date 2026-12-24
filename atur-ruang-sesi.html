@@ -8,7 +8,7 @@
   <link rel="preconnect" href="https://fonts.googleapis.com" />
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
   <link href="https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:wght@400;500;600;700;800&display=swap" rel="stylesheet" />
-  <link rel="stylesheet" href="/assets/app.css?v=10" />
+  <link rel="stylesheet" href="/assets/app.css?v=11" />
 </head>
 <body data-roles="operator" data-page-title="Atur Ruang/Sesi">
   <main class="content">
@@ -19,15 +19,22 @@
           <p id="subtitle">Memuat...</p>
         </div>
         <div class="toolbar">
+          <span class="rs-kelas-tools" id="kelasTools">
           <input type="search" class="search-input" id="q" placeholder="Cari kelas..." aria-label="Cari kelas" />
           <select class="field-input filter-select" id="fTingkat" aria-label="Tingkat">
             <option value="">Semua tingkat</option>
             <option value="10">X</option><option value="11">XI</option><option value="12">XII</option>
           </select>
+          </span>
           <button type="button" class="btn btn-ghost" id="reloadBtn" title="Muat ulang">↻</button>
         </div>
       </div>
+      <div class="rs-tabs" role="tablist">
+        <button type="button" role="tab" data-mode="kelas" class="on">🏫 Per kelas</button>
+        <button type="button" role="tab" data-mode="acak">🔀 Acak antar kelas</button>
+      </div>
       <div id="ringkas" class="rs-ringkas"></div>
+      <div id="paneKelas">
       <div class="data-table-wrap">
         <table class="data-table">
           <thead><tr>
@@ -43,6 +50,8 @@
         </table>
       </div>
       <div class="table-foot" id="foot"></div>
+      </div>
+      <div id="paneAcak" class="rs-acak" hidden></div>
     </section>
   </main>
 
@@ -51,7 +60,7 @@
   <script src="/supabase-client.js"></script>
   <script src="/layout.js?v=6"></script>
   <script src="/assets/crud.js?v=7"></script>
-  <script src="/assets/peserta.js?v=1"></script>
+  <script src="/assets/peserta.js?v=2"></script>
   <script>
     (() => {
       if (!window.CBT_LAYOUT?.pageAllowed) return;
@@ -68,9 +77,11 @@
         try {
           M = await P.loadAll(db);
           document.getElementById("subtitle").textContent =
-            `Semester aktif ${P.semLabel(M.periode)}. Pilih ruang dan sesi untuk satu kelas sekaligus, ` +
-            `lalu klik Terapkan. Siswa tertentu bisa dipindah lewat tombol Rincian.`;
+            `Semester aktif ${P.semLabel(M.periode)}. Per kelas: satu kelas masuk satu ruang+sesi. ` +
+            `Acak antar kelas: siswa tiap kelas dibagi rata ke beberapa ruang, kursi diselang-seling.`;
           render();
+          A.plan = null;
+          if (!document.getElementById("paneAcak").hidden) renderAcak();
         } catch (err) {
           tbody.innerHTML = `<tr><td colspan="7"><div class="table-state">${esc(err.message)}</div></td></tr>`;
           document.getElementById("subtitle").textContent = "";
@@ -160,15 +171,57 @@
         document.getElementById("foot").textContent = `${list.length} kelas · ${total} siswa aktif`;
       }
 
-      async function simpan(rows, hapusIds = []) {
-        if (rows.length) {
-          const { error } = await db.from("peserta").upsert(rows, { onConflict: "periode_id,siswa_id" });
-          if (error) throw new Error(friendlyError(error, "pembagian ruang"));
-        }
+      const slot = (p) => `${p.ruang_id}|${p.sesi_id}`;
+      const siswaById = () => new Map(M.siswa.map((s) => [s.id, s]));
+      const namaKelas = (s) => M.kelas.find((k) => k.id === s?.kelas_id)?.nama || "";
+
+      // Simpan perubahan lalu nomori ulang kursi (urut 1..n) di setiap ruang+sesi yang terkena.
+      // Yang sudah duduk di ruang itu tetap urutannya; pendatang baru ditaruh di belakang
+      // (urut kelas lalu nama), kecuali baris membawa urut sendiri (hasil acak).
+      async function simpan(rows, hapusIds = [], opts = {}) {
+        const baru = new Map(M.peserta);
+        const kena = new Set();
+        hapusIds.forEach((id) => {
+          if (baru.has(id)) kena.add(slot(baru.get(id)));
+          baru.delete(id);
+        });
+        const datang = new Map();
+        rows.forEach((r) => {
+          const lama = baru.get(r.siswa_id);
+          if (lama) kena.add(slot(lama));
+          kena.add(slot(r));
+          const tetap = lama && slot(lama) === slot(r) && !opts.urutBaru;
+          baru.set(r.siswa_id, { ...r, urut: tetap ? lama.urut : r.urut ?? null });
+          if (!tetap) datang.set(r.siswa_id, r.urut ?? null);
+        });
+        const S = siswaById();
+        const simpanRows = [];
+        kena.forEach((key) => {
+          const anggota = [...baru.values()].filter((p) => slot(p) === key);
+          const urutKey = (p) => {
+            if (datang.has(p.siswa_id)) return [1, datang.get(p.siswa_id) ?? 1e9, namaKelas(S.get(p.siswa_id)), S.get(p.siswa_id)?.nama || ""];
+            return [0, p.urut ?? 1e9, "", S.get(p.siswa_id)?.nama || ""];
+          };
+          anggota.sort((a, b) => {
+            const x = urutKey(a), y = urutKey(b);
+            for (let i = 0; i < x.length; i++) {
+              const c = typeof x[i] === "number" ? x[i] - y[i] : x[i].localeCompare(y[i], "id", { numeric: true });
+              if (c) return c;
+            }
+            return 0;
+          });
+          anggota.forEach((p, i) => simpanRows.push({ periode_id: M.periode.id, siswa_id: p.siswa_id, ruang_id: p.ruang_id, sesi_id: p.sesi_id, urut: i + 1 }));
+        });
         for (let i = 0; i < hapusIds.length; i += 200) {
           const { error } = await db.from("peserta").delete().eq("periode_id", M.periode.id).in("siswa_id", hapusIds.slice(i, i + 200));
           if (error) throw new Error(friendlyError(error, "pembagian ruang"));
         }
+        for (let i = 0; i < simpanRows.length; i += 500) {
+          const { error } = await db.from("peserta").upsert(simpanRows.slice(i, i + 500), { onConflict: "periode_id,siswa_id" });
+          if (error) throw new Error(friendlyError(error, "pembagian ruang"));
+        }
+        hapusIds.forEach((id) => M.peserta.delete(id));
+        simpanRows.forEach((r) => M.peserta.set(r.siswa_id, r));
       }
 
       async function applyKelas(k, tr) {
@@ -188,7 +241,6 @@
         const rows = inf.anggota.map((s) => ({ periode_id: M.periode.id, siswa_id: s.id, ruang_id: ruang, sesi_id: sesi }));
         try {
           await simpan(rows);
-          rows.forEach((r) => M.peserta.set(r.siswa_id, r));
           toast(`${k.nama}: ${rows.length} siswa diatur.`);
           render();
         } catch (err) {
@@ -207,7 +259,6 @@
         const ids = inf.anggota.map((s) => s.id);
         try {
           await simpan([], ids);
-          ids.forEach((id) => M.peserta.delete(id));
           toast(`Pembagian ${k.nama} dikosongkan.`);
           render();
         } catch (err) {
@@ -230,13 +281,14 @@
           </div>
           <div class="data-table-wrap" style="max-height:55vh">
             <table class="data-table">
-              <thead><tr><th class="col-no"><input type="checkbox" id="cAll" aria-label="Pilih semua" /></th><th>No. Peserta (NISN)</th><th>Nama</th><th>Ruang</th><th>Sesi</th></tr></thead>
+              <thead><tr><th class="col-no"><input type="checkbox" id="cAll" aria-label="Pilih semua" /></th><th>No. Peserta (NISN)</th><th>Nama</th><th>Ruang</th><th>Sesi</th><th>Kursi</th></tr></thead>
               <tbody>${inf.anggota.map((s) => `<tr data-s="${s.id}">
                 <td class="col-no"><input type="checkbox" class="cS" aria-label="Pilih ${esc(s.nama)}" /></td>
                 <td>${s.nisn ? esc(s.nisn) : `<span class="badge badge-danger">NISN kosong</span>`}</td>
                 <td>${esc(s.nama)}</td>
                 <td><select class="field-input rs-sel" data-f="ruang_id">${opsi(M.ruang, pilih.get(s.id).ruang_id, (r) => r.nama, "—")}</select></td>
                 <td><select class="field-input rs-sel" data-f="sesi_id">${opsi(M.sesi, pilih.get(s.id).sesi_id, (x) => x.nama, "—")}</select></td>
+                <td>${M.peserta.get(s.id)?.urut ?? "-"}</td>
               </tr>`).join("")}</tbody>
             </table>
           </div>
@@ -283,8 +335,6 @@
           ev.target.disabled = true;
           try {
             await simpan(rows, hapus);
-            rows.forEach((r) => M.peserta.set(r.siswa_id, r));
-            hapus.forEach((id) => M.peserta.delete(id));
             detailModal.close();
             toast(`Pembagian ${k.nama} disimpan.`);
             render();
@@ -297,6 +347,166 @@
         };
         detailModal.open();
       }
+
+      // ---------- Mode: acak antar kelas ----------
+      // Tiap kelas dibagi rata ke semua tempat (ruang × sesi) terpilih; di dalam ruang
+      // urutan kursi diselang-seling antar kelas supaya teman sebelah beda kelas.
+      const A = { kelas: null, ruang: null, sesi: null, plan: null };
+      const acak = (arr) => {
+        const a = [...arr];
+        for (let i = a.length - 1; i > 0; i--) {
+          const j = Math.floor(Math.random() * (i + 1));
+          [a[i], a[j]] = [a[j], a[i]];
+        }
+        return a;
+      };
+
+      function buatRencana() {
+        const kelasPilih = M.kelas.filter((k) => A.kelas.has(k.id));
+        const tempat = M.sesi.filter((s) => A.sesi.has(s.id)).flatMap((s) => M.ruang.filter((r) => A.ruang.has(r.id)).map((r) => ({ ruang: r, sesi: s, isi: [] })));
+        let geser = 0; // sisa pembagian digilir antar kelas supaya jumlah per ruang tetap seimbang
+        kelasPilih.forEach((k) => {
+          const anggota = acak(M.siswa.filter((s) => s.kelas_id === k.id));
+          const n = anggota.length, t = tempat.length;
+          const dasar = Math.floor(n / t), sisa = n % t;
+          let p = 0;
+          tempat.forEach((tp, i) => {
+            const dapat = dasar + ((i - geser + t) % t < sisa ? 1 : 0);
+            anggota.slice(p, p + dapat).forEach((s, j) => tp.isi.push({ s, k, j, n: dapat }));
+            p += dapat;
+          });
+          geser = (geser + sisa) % t;
+        });
+        // selang-seling: posisi relatif tiap siswa di kelasnya, diurutkan
+        tempat.forEach((tp) => {
+          tp.isi.forEach((x) => (x.kunci = (x.j + 0.5 + Math.random() * 0.2 - 0.1) / x.n));
+          tp.isi.sort((a, b) => a.kunci - b.kunci);
+        });
+        return tempat;
+      }
+
+      function renderAcak() {
+        const pane = document.getElementById("paneAcak");
+        const adaSiswa = M.kelas.filter((k) => M.siswa.some((s) => s.kelas_id === k.id));
+        A.kelas ||= new Set(adaSiswa.map((k) => k.id));
+        A.ruang ||= new Set(M.ruang.map((r) => r.id));
+        A.sesi ||= new Set(M.sesi.slice(0, 1).map((s) => s.id));
+        const cek = (grp, list, label) => list.map((x) => `<label class="rs-cek"><input type="checkbox" data-g="${grp}" value="${x.id}" ${A[grp].has(x.id) ? "checked" : ""} /> ${label(x)}</label>`).join("");
+        const jmlSiswa = M.siswa.filter((s) => A.kelas.has(s.kelas_id)).length;
+        const jmlTempat = A.ruang.size * A.sesi.size;
+        const rata = jmlTempat ? `± ${Math.floor(jmlSiswa / jmlTempat)}${jmlSiswa % jmlTempat ? `–${Math.ceil(jmlSiswa / jmlTempat)}` : ""} siswa per ruang` : "";
+        const plan = A.plan;
+        pane.innerHTML = `
+          <div class="rs-acak-grid">
+            <div class="rs-acak-box"><h4>1. Kelas yang dicampur <button type="button" class="link-btn" data-all="kelas">semua</button></h4>
+              <div class="rs-cek-list">${cek("kelas", adaSiswa, (k) => `${esc(k.nama)} <small>(${M.siswa.filter((s) => s.kelas_id === k.id).length})</small>`) || "<small>Belum ada kelas bersiswa.</small>"}</div></div>
+            <div class="rs-acak-box"><h4>2. Ruang <button type="button" class="link-btn" data-all="ruang">semua</button></h4>
+              <div class="rs-cek-list">${cek("ruang", M.ruang, (r) => esc(r.nama))}</div></div>
+            <div class="rs-acak-box"><h4>3. Sesi</h4>
+              <div class="rs-cek-list">${cek("sesi", M.sesi, (s) => `${esc(s.nama)} <small>${P.jam(s)}</small>`)}</div></div>
+          </div>
+          <div class="rs-acak-bar">
+            <span><b>${jmlSiswa}</b> siswa dari <b>${A.kelas.size}</b> kelas → <b>${jmlTempat}</b> ruang/sesi ${rata ? `(${rata})` : ""}</span>
+            <button type="button" class="btn btn-ghost" id="acakBtn" ${jmlSiswa && jmlTempat ? "" : "disabled"}>🔀 ${plan ? "Acak ulang" : "Acak sekarang"}</button>
+            ${plan ? `<button type="button" class="btn btn-solid" id="acakSave">💾 Terapkan hasil acak</button>` : ""}
+          </div>
+          ${plan ? renderRencana(plan) : `<div class="table-state">Pilih kelas, ruang, dan sesi, lalu klik <b>Acak sekarang</b> untuk melihat hasilnya sebelum disimpan.</div>`}`;
+      }
+
+      function renderRencana(plan) {
+        const dipilih = new Set(plan.flatMap((tp) => tp.isi.map((x) => x.s.id)));
+        const lain = [...M.peserta.values()].filter((p) => !dipilih.has(p.siswa_id) && plan.some((tp) => tp.ruang.id === p.ruang_id && tp.sesi.id === p.sesi_id)).length;
+        return `
+          ${lain ? `<div class="info-box"><div>Di ruang/sesi terpilih sudah ada <b>${lain} siswa dari kelas lain</b>. Mereka tetap di ruangnya dengan nomor kursi di depan; hasil acak ditaruh setelahnya.</div></div>` : ""}
+          <div class="data-table-wrap">
+            <table class="data-table">
+              <thead><tr><th>Ruang</th><th>Sesi</th><th>Jumlah</th><th>Isi per kelas</th><th>Urutan kursi (awal)</th></tr></thead>
+              <tbody>${plan.map((tp, i) => {
+                const per = new Map();
+                tp.isi.forEach((x) => per.set(x.k.nama, (per.get(x.k.nama) || 0) + 1));
+                return `<tr>
+                  <td><b>${esc(tp.ruang.nama)}</b></td>
+                  <td>${esc(tp.sesi.nama)}</td>
+                  <td>${tp.isi.length}</td>
+                  <td>${[...per].sort((a, b) => M.kelas.findIndex((k) => k.nama === a[0]) - M.kelas.findIndex((k) => k.nama === b[0])).map(([n, c]) => `<span class="badge badge-muted">${esc(n)}: ${c}</span>`).join(" ")}</td>
+                  <td><button type="button" class="link-btn" data-lihat="${i}">${tp.isi.slice(0, 6).map((x) => esc(x.k.nama)).join(" · ")}${tp.isi.length > 6 ? " …" : ""}</button></td>
+                </tr>`;
+              }).join("")}</tbody>
+            </table>
+          </div>`;
+      }
+
+      const lihatModal = createModal();
+      function lihatKursi(tp) {
+        lihatModal.head.textContent = `${tp.ruang.nama} — ${tp.sesi.nama} (${tp.isi.length} siswa)`;
+        lihatModal.body.innerHTML = `<div class="data-table-wrap" style="max-height:60vh"><table class="data-table">
+          <thead><tr><th class="col-no">Kursi</th><th>Nama</th><th>Kelas</th></tr></thead>
+          <tbody>${tp.isi.map((x, i) => `<tr><td class="col-no">${i + 1}</td><td>${esc(x.s.nama)}</td><td>${esc(x.k.nama)}</td></tr>`).join("")}</tbody></table></div>`;
+        lihatModal.foot.innerHTML = `<button type="button" class="btn btn-solid">Tutup</button>`;
+        lihatModal.foot.querySelector("button").onclick = lihatModal.close;
+        lihatModal.open();
+      }
+
+      document.getElementById("paneAcak").addEventListener("change", (e) => {
+        const c = e.target.closest("input[data-g]");
+        if (!c) return;
+        const set = A[c.dataset.g];
+        c.checked ? set.add(Number(c.value)) : set.delete(Number(c.value));
+        A.plan = null;
+        renderAcak();
+      });
+      document.getElementById("paneAcak").addEventListener("click", async (e) => {
+        const all = e.target.closest("[data-all]");
+        if (all) {
+          const g = all.dataset.all;
+          const list = g === "kelas" ? M.kelas.filter((k) => M.siswa.some((s) => s.kelas_id === k.id)) : M.ruang;
+          A[g] = A[g].size === list.length ? new Set() : new Set(list.map((x) => x.id));
+          A.plan = null;
+          return renderAcak();
+        }
+        const lihat = e.target.closest("[data-lihat]");
+        if (lihat) return lihatKursi(A.plan[Number(lihat.dataset.lihat)]);
+        if (e.target.closest("#acakBtn")) {
+          A.plan = buatRencana();
+          return renderAcak();
+        }
+        const save = e.target.closest("#acakSave");
+        if (!save) return;
+        const total = A.plan.reduce((a, tp) => a + tp.isi.length, 0);
+        const sudah = A.plan.flatMap((tp) => tp.isi).filter((x) => M.peserta.has(x.s.id)).length;
+        const ok = await confirmDialog({
+          title: "Terapkan hasil acak?",
+          message: `${total} siswa akan dibagi ke ${A.plan.length} ruang/sesi sesuai hasil acak ini.` +
+            (sudah ? ` <b>${sudah} siswa</b> yang sudah diatur sebelumnya akan dipindah.` : ""),
+          okText: "Terapkan",
+          danger: false
+        });
+        if (!ok) return;
+        const rows = A.plan.flatMap((tp) => tp.isi.map((x, i) => ({ periode_id: M.periode.id, siswa_id: x.s.id, ruang_id: tp.ruang.id, sesi_id: tp.sesi.id, urut: i + 1 })));
+        save.disabled = true;
+        try {
+          await simpan(rows, [], { urutBaru: true });
+          A.plan = null;
+          toast(`${total} siswa sudah dibagi acak antar kelas.`);
+          renderRingkas();
+          render();
+          renderAcak();
+        } catch (err) {
+          save.disabled = false;
+          toast(err.message, true);
+        }
+      });
+
+      document.querySelector(".rs-tabs").addEventListener("click", (e) => {
+        const b = e.target.closest("button[data-mode]");
+        if (!b || !M) return;
+        document.querySelectorAll(".rs-tabs button").forEach((x) => x.classList.toggle("on", x === b));
+        const acakMode = b.dataset.mode === "acak";
+        document.getElementById("paneKelas").hidden = acakMode;
+        document.getElementById("paneAcak").hidden = !acakMode;
+        document.getElementById("kelasTools").hidden = acakMode;
+        if (acakMode) renderAcak();
+      });
 
       tbody.addEventListener("click", (e) => {
         const btn = e.target.closest("button[data-act]");

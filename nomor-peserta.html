@@ -8,7 +8,7 @@
   <link rel="preconnect" href="https://fonts.googleapis.com" />
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
   <link href="https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:wght@400;500;600;700;800&display=swap" rel="stylesheet" />
-  <link rel="stylesheet" href="/assets/app.css?v=10" />
+  <link rel="stylesheet" href="/assets/app.css?v=11" />
 </head>
 <body data-roles="operator" data-page-title="Nomor Peserta">
   <main class="content">
@@ -44,8 +44,9 @@
             <th>Kelas</th>
             <th>Ruang</th>
             <th>Sesi</th>
+            <th>Kursi</th>
           </tr></thead>
-          <tbody><tr><td colspan="7"><div class="table-state">Memuat data...</div></td></tr></tbody>
+          <tbody><tr><td colspan="8"><div class="table-state">Memuat data...</div></td></tr></tbody>
         </table>
       </div>
       <div class="table-foot" id="foot"></div>
@@ -57,7 +58,7 @@
   <script src="/supabase-client.js"></script>
   <script src="/layout.js?v=6"></script>
   <script src="/assets/crud.js?v=7"></script>
-  <script src="/assets/peserta.js?v=1"></script>
+  <script src="/assets/peserta.js?v=2"></script>
   <script>
     (() => {
       if (!window.CBT_LAYOUT?.pageAllowed) return;
@@ -77,7 +78,7 @@
       }
 
       async function load() {
-        tbody.innerHTML = `<tr><td colspan="7"><div class="table-state">Memuat data...</div></td></tr>`;
+        tbody.innerHTML = `<tr><td colspan="8"><div class="table-state">Memuat data...</div></td></tr>`;
         try {
           M = await P.loadAll(db);
           $("subtitle").textContent = `Semester aktif ${P.semLabel(M.periode)}. Nomor peserta ujian memakai NISN siswa, ` +
@@ -89,10 +90,10 @@
           const R = by(M.ruang), S = by(M.sesi), K = by(M.kelas);
           rows = M.siswa.map((s) => {
             const p = M.peserta.get(s.id);
-            return { ...s, kelas: K.get(s.kelas_id), ruang: p && R.get(p.ruang_id), sesi: p && S.get(p.sesi_id) };
+            return { ...s, kelas: K.get(s.kelas_id), ruang: p && R.get(p.ruang_id), sesi: p && S.get(p.sesi_id), urut: p?.urut ?? null };
           });
-          // urut: ruang, sesi, kelas, nama (yang belum diatur di akhir)
-          const key = (r) => [r.ruang ? r.ruang.kode : "\uffff", r.sesi ? String(r.sesi.jam_mulai) : "", r.kelas?.nama || "", r.nama];
+          // urut: ruang, sesi, nomor kursi, kelas, nama (yang belum diatur di akhir)
+          const key = (r) => [r.ruang ? r.ruang.kode : "\uffff", r.sesi ? String(r.sesi.jam_mulai) : "", String(r.urut ?? 99999).padStart(5, "0"), r.kelas?.nama || "", r.nama];
           rows.sort((a, b) => {
             const ka = key(a), kb = key(b);
             for (let i = 0; i < ka.length; i++) {
@@ -104,7 +105,7 @@
           renderWarn();
           render();
         } catch (err) {
-          tbody.innerHTML = `<tr><td colspan="7"><div class="table-state">${esc(err.message)}</div></td></tr>`;
+          tbody.innerHTML = `<tr><td colspan="8"><div class="table-state">${esc(err.message)}</div></td></tr>`;
           $("subtitle").textContent = "";
         }
       }
@@ -145,8 +146,9 @@
               <td>${esc(r.kelas?.nama || "-")}</td>
               <td>${r.ruang ? esc(r.ruang.nama) : `<span class="badge badge-muted">Belum diatur</span>`}</td>
               <td>${r.sesi ? `${esc(r.sesi.nama)} <small style="color:var(--text-muted)">${P.jam(r.sesi)}</small>` : "-"}</td>
+              <td>${r.urut ?? "-"}</td>
             </tr>`).join("")
-          : `<tr><td colspan="7"><div class="table-state">${rows.length ? "Tidak ada siswa yang cocok dengan filter." : "Belum ada siswa aktif yang punya kelas."}</div></td></tr>`;
+          : `<tr><td colspan="8"><div class="table-state">${rows.length ? "Tidak ada siswa yang cocok dengan filter." : "Belum ada siswa aktif yang punya kelas."}</div></td></tr>`;
         $("foot").textContent = `Menampilkan ${list.length} dari ${rows.length} siswa`;
       }
 
@@ -177,9 +179,10 @@
             Kelas: r.kelas?.nama || "",
             Ruang: r.ruang?.nama || "",
             Sesi: r.sesi ? r.sesi.nama : "",
-            Jam: r.sesi ? P.jam(r.sesi) : ""
+            Jam: r.sesi ? P.jam(r.sesi) : "",
+            Kursi: r.urut ?? ""
           })));
-          ws["!cols"] = [{ wch: 5 }, { wch: 18 }, { wch: 10 }, { wch: 32 }, { wch: 5 }, { wch: 12 }, { wch: 18 }, { wch: 10 }, { wch: 12 }];
+          ws["!cols"] = [{ wch: 5 }, { wch: 18 }, { wch: 10 }, { wch: 32 }, { wch: 5 }, { wch: 12 }, { wch: 18 }, { wch: 10 }, { wch: 12 }, { wch: 7 }];
           const wb = XLSX.utils.book_new();
           XLSX.utils.book_append_sheet(wb, ws, "Nomor Peserta");
           XLSX.writeFile(wb, `nomor-peserta-${new Date().toISOString().slice(0, 10)}.xlsx`);

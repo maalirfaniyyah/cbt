@@ -25,7 +25,7 @@
       fetchAll(() => db.from("sesi").select("id, nama, jam_mulai, jam_selesai").order("jam_mulai").order("nama")),
       fetchAll(() => db.from("kelas").select("id, nama, tingkat").order("tingkat").order("nama")),
       fetchAll(() => db.from("siswa").select("id, nisn, nis, nama, jk, kelas_id").eq("aktif", true).not("kelas_id", "is", null).order("nama")),
-      fetchAll(() => db.from("peserta").select("siswa_id, ruang_id, sesi_id").eq("periode_id", per.id))
+      fetchAll(() => db.from("peserta").select("siswa_id, ruang_id, sesi_id, urut").eq("periode_id", per.id))
     ]);
     return {
       periode: per,

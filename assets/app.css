@@ -2046,3 +2046,45 @@ body.dark .tag.jab {
 }
 body.dark .badge-warn { color: #fbbf24; }
 .rs-matrix th { text-transform: none; letter-spacing: 0; }
+.rs-tabs {
+  display: flex;
+  gap: 6px;
+  padding: 14px 18px 0;
+  flex-wrap: wrap;
+}
+.rs-tabs button {
+  border: 1px solid var(--border);
+  background: var(--surface-soft);
+  color: var(--text);
+  border-radius: 999px;
+  padding: 8px 16px;
+  font: inherit;
+  font-weight: 700;
+  font-size: 0.88rem;
+  cursor: pointer;
+}
+.rs-tabs button.on { background: var(--primary); border-color: var(--primary); color: #fff; }
+.rs-kelas-tools { display: contents; }
+.rs-kelas-tools[hidden] { display: none; }
+.rs-acak { padding: 14px 18px 18px; display: flex; flex-direction: column; gap: 14px; }
+.rs-acak[hidden] { display: none; }
+.rs-acak-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(220px, 1fr)); gap: 12px; }
+.rs-acak-box { border: 1px solid var(--border); border-radius: 12px; padding: 12px 14px; }
+.rs-acak-box h4 { margin: 0 0 8px; font-size: 0.9rem; display: flex; justify-content: space-between; align-items: center; }
+.rs-cek-list { display: flex; flex-direction: column; gap: 6px; max-height: 220px; overflow-y: auto; }
+.rs-cek { display: flex; align-items: center; gap: 8px; font-size: 0.88rem; cursor: pointer; }
+.rs-cek small { color: var(--text-muted); }
+.rs-acak-bar { display: flex; flex-wrap: wrap; align-items: center; gap: 10px; font-size: 0.9rem; }
+.rs-acak-bar > span { flex: 1; min-width: 220px; }
+.link-btn {
+  background: none;
+  border: 0;
+  padding: 0;
+  color: var(--primary);
+  font: inherit;
+  font-size: 0.8rem;
+  font-weight: 600;
+  cursor: pointer;
+  text-decoration: underline;
+  text-align: left;
+}

@@ -1,0 +1,41 @@
+<!DOCTYPE html>
+<html lang="id">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
+  <meta name="theme-color" content="#0f766e" id="themeColorMeta" />
+  <title>Jenis Ujian — CBT MA Al-Irfaniyyah</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:wght@400;500;600;700;800&display=swap" rel="stylesheet" />
+  <link rel="stylesheet" href="/assets/app.css?v=10" />
+</head>
+<body data-roles="operator" data-page-title="Jenis Ujian">
+  <main class="content" id="page"></main>
+
+  <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
+  <script src="/supabase-config.js"></script>
+  <script src="/supabase-client.js"></script>
+  <script src="/layout.js?v=6"></script>
+  <script src="/assets/crud.js?v=7"></script>
+  <script>
+    CBT_CRUD.mount({
+      el: document.getElementById("page"),
+      table: "jenis_ujian",
+      title: "Jenis Ujian",
+      subtitle: "Macam-macam ujian yang dijadwalkan, misalnya PH, PTS, PAS, PAT, UM.",
+      entity: "jenis ujian",
+      order: [["kode", true]],
+      columns: [
+        { label: "Kode", value: (r) => r.kode },
+        { label: "Nama Jenis Ujian", value: (r) => r.nama }
+      ],
+      fields: [
+        { name: "kode", label: "Kode", required: true, uppercase: true, placeholder: "PTS" },
+        { name: "nama", label: "Nama Jenis Ujian", required: true, placeholder: "Penilaian Tengah Semester" }
+      ],
+      search: (r) => `${r.kode} ${r.nama}`
+    });
+  </script>
+</body>
+</html>

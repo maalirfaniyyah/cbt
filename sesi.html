@@ -1,0 +1,48 @@
+<!DOCTYPE html>
+<html lang="id">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
+  <meta name="theme-color" content="#0f766e" id="themeColorMeta" />
+  <title>Sesi — CBT MA Al-Irfaniyyah</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:wght@400;500;600;700;800&display=swap" rel="stylesheet" />
+  <link rel="stylesheet" href="/assets/app.css?v=10" />
+</head>
+<body data-roles="operator" data-page-title="Sesi">
+  <main class="content" id="page"></main>
+
+  <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
+  <script src="/supabase-config.js"></script>
+  <script src="/supabase-client.js"></script>
+  <script src="/layout.js?v=6"></script>
+  <script src="/assets/crud.js?v=7"></script>
+  <script>
+    const jam = (t) => (t ? String(t).slice(0, 5) : "-");
+    CBT_CRUD.mount({
+      el: document.getElementById("page"),
+      table: "sesi",
+      title: "Sesi Ujian",
+      subtitle: "Pembagian waktu ujian dalam sehari, misalnya Sesi 1 pukul 07.30–09.30.",
+      entity: "sesi",
+      order: [["jam_mulai", true], ["nama", true]],
+      columns: [
+        { label: "Nama Sesi", value: (r) => r.nama },
+        { label: "Jam Mulai", value: (r) => jam(r.jam_mulai) },
+        { label: "Jam Selesai", value: (r) => jam(r.jam_selesai) }
+      ],
+      fields: [
+        { name: "nama", label: "Nama Sesi", required: true, placeholder: "Sesi 1" },
+        { name: "jam_mulai", label: "Jam Mulai", type: "time", required: true },
+        { name: "jam_selesai", label: "Jam Selesai", type: "time", required: true }
+      ],
+      beforeSave: (p) => {
+        if (p.jam_selesai <= p.jam_mulai) throw new Error("Jam selesai harus setelah jam mulai.");
+        return p;
+      },
+      search: (r) => `${r.nama} ${jam(r.jam_mulai)} ${jam(r.jam_selesai)}`
+    });
+  </script>
+</body>
+</html>

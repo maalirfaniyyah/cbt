@@ -1,0 +1,317 @@
+<!DOCTYPE html>
+<html lang="id">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
+  <meta name="theme-color" content="#0f766e" id="themeColorMeta" />
+  <title>Atur Ruang/Sesi — CBT MA Al-Irfaniyyah</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:wght@400;500;600;700;800&display=swap" rel="stylesheet" />
+  <link rel="stylesheet" href="/assets/app.css?v=10" />
+</head>
+<body data-roles="operator" data-page-title="Atur Ruang/Sesi">
+  <main class="content">
+    <section class="page-card">
+      <div class="page-card-head">
+        <div>
+          <h2>Atur Ruang &amp; Sesi</h2>
+          <p id="subtitle">Memuat...</p>
+        </div>
+        <div class="toolbar">
+          <input type="search" class="search-input" id="q" placeholder="Cari kelas..." aria-label="Cari kelas" />
+          <select class="field-input filter-select" id="fTingkat" aria-label="Tingkat">
+            <option value="">Semua tingkat</option>
+            <option value="10">X</option><option value="11">XI</option><option value="12">XII</option>
+          </select>
+          <button type="button" class="btn btn-ghost" id="reloadBtn" title="Muat ulang">↻</button>
+        </div>
+      </div>
+      <div id="ringkas" class="rs-ringkas"></div>
+      <div class="data-table-wrap">
+        <table class="data-table">
+          <thead><tr>
+            <th class="col-no">No</th>
+            <th>Kelas</th>
+            <th>Siswa</th>
+            <th>Ruang</th>
+            <th>Sesi</th>
+            <th>Status</th>
+            <th class="col-actions">Aksi</th>
+          </tr></thead>
+          <tbody><tr><td colspan="7"><div class="table-state">Memuat data...</div></td></tr></tbody>
+        </table>
+      </div>
+      <div class="table-foot" id="foot"></div>
+    </section>
+  </main>
+
+  <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
+  <script src="/supabase-config.js"></script>
+  <script src="/supabase-client.js"></script>
+  <script src="/layout.js?v=6"></script>
+  <script src="/assets/crud.js?v=7"></script>
+  <script src="/assets/peserta.js?v=1"></script>
+  <script>
+    (() => {
+      if (!window.CBT_LAYOUT?.pageAllowed) return;
+      const db = CBT_AUTH.db;
+      const { toast, esc, friendlyError, confirmDialog, createModal } = CBT_CRUD;
+      const P = CBT_PESERTA;
+      const tbody = document.querySelector("tbody");
+      const ROMAWI = { 10: "X", 11: "XI", 12: "XII" };
+
+      let M = null; // { periode, ruang, sesi, kelas, siswa, peserta: Map siswa_id → row }
+
+      async function load() {
+        tbody.innerHTML = `<tr><td colspan="7"><div class="table-state">Memuat data...</div></td></tr>`;
+        try {
+          M = await P.loadAll(db);
+          document.getElementById("subtitle").textContent =
+            `Semester aktif ${P.semLabel(M.periode)}. Pilih ruang dan sesi untuk satu kelas sekaligus, ` +
+            `lalu klik Terapkan. Siswa tertentu bisa dipindah lewat tombol Rincian.`;
+          render();
+        } catch (err) {
+          tbody.innerHTML = `<tr><td colspan="7"><div class="table-state">${esc(err.message)}</div></td></tr>`;
+          document.getElementById("subtitle").textContent = "";
+        }
+      }
+
+      const opsi = (list, val, label, kosong) =>
+        `<option value="">${kosong}</option>` +
+        list.map((x) => `<option value="${x.id}" ${String(x.id) === String(val ?? "") ? "selected" : ""}>${esc(label(x))}</option>`).join("");
+
+      // ringkasan kelas: ruang/sesi yang sama untuk semua siswa → nilai itu; beda-beda → "campur"
+      function infoKelas(k) {
+        const anggota = M.siswa.filter((s) => s.kelas_id === k.id);
+        const rows = anggota.map((s) => M.peserta.get(s.id)).filter(Boolean);
+        const uniq = (key) => [...new Set(rows.map((r) => r[key]))];
+        const ru = uniq("ruang_id");
+        const se = uniq("sesi_id");
+        return {
+          anggota,
+          diatur: rows.length,
+          ruang: rows.length && ru.length === 1 ? ru[0] : null,
+          sesi: rows.length && se.length === 1 ? se[0] : null,
+          campur: ru.length > 1 || se.length > 1 || (rows.length > 0 && rows.length < anggota.length)
+        };
+      }
+
+      function renderRingkas() {
+        const box = document.getElementById("ringkas");
+        if (!M.ruang.length || !M.sesi.length) {
+          box.innerHTML = `<div class="info-box"><div>Belum ada ${!M.ruang.length ? "<b>Ruang</b>" : ""}${!M.ruang.length && !M.sesi.length ? " dan " : ""}${!M.sesi.length ? "<b>Sesi</b>" : ""}.
+            Tambahkan dulu di menu Data Ujian → ${!M.ruang.length ? "Ruang" : "Sesi"}.</div></div>`;
+          return;
+        }
+        const belum = M.siswa.filter((s) => !M.peserta.has(s.id)).length;
+        const hit = (r, s) => [...M.peserta.values()].filter((p) => p.ruang_id === r && p.sesi_id === s).length;
+        box.innerHTML = `
+          <div class="rs-matrix-wrap">
+            <table class="rs-matrix">
+              <thead><tr><th>Ruang \\ Sesi</th>${M.sesi.map((s) => `<th>${esc(s.nama)}<small>${P.jam(s)}</small></th>`).join("")}<th>Jumlah</th></tr></thead>
+              <tbody>${M.ruang.map((r) => {
+                const per = M.sesi.map((s) => hit(r.id, s.id));
+                return `<tr><th>${esc(r.nama)}</th>${per.map((n) => `<td class="${n ? "" : "nol"}">${n || "–"}</td>`).join("")}<td><b>${per.reduce((a, b) => a + b, 0)}</b></td></tr>`;
+              }).join("")}</tbody>
+            </table>
+          </div>
+          <div class="chips">
+            <span class="chip ok">Sudah diatur: ${M.peserta.size} siswa</span>
+            <span class="chip ${belum ? "err" : "ok"}">Belum diatur: ${belum} siswa</span>
+          </div>`;
+      }
+
+      function render() {
+        renderRingkas();
+        const q = document.getElementById("q").value.trim().toLowerCase();
+        const t = document.getElementById("fTingkat").value;
+        const list = M.kelas.filter((k) => (!t || String(k.tingkat) === t) && (!q || k.nama.toLowerCase().includes(q)));
+        if (!list.length) {
+          tbody.innerHTML = `<tr><td colspan="7"><div class="table-state">${M.kelas.length ? "Tidak ada kelas yang cocok." : "Belum ada kelas. Tambahkan di Data Umum → Kelas / Rombel."}</div></td></tr>`;
+          document.getElementById("foot").textContent = "";
+          return;
+        }
+        tbody.innerHTML = list.map((k, i) => {
+          const inf = infoKelas(k);
+          const status = !inf.anggota.length
+            ? `<span class="badge badge-muted">Tidak ada siswa</span>`
+            : inf.campur
+              ? `<span class="badge badge-warn">Campuran · ${inf.diatur}/${inf.anggota.length}</span>`
+              : inf.diatur
+                ? `<span class="badge badge-success">Diatur ${inf.diatur}/${inf.anggota.length}</span>`
+                : `<span class="badge badge-danger">Belum diatur</span>`;
+          const dis = inf.anggota.length ? "" : "disabled";
+          return `<tr data-k="${k.id}">
+            <td class="col-no">${i + 1}</td>
+            <td><b>${esc(k.nama)}</b></td>
+            <td>${inf.anggota.length}</td>
+            <td><select class="field-input rs-sel" data-f="ruang" ${dis}>${opsi(M.ruang, inf.ruang, (r) => r.nama, inf.campur && inf.diatur ? "— campuran —" : "— Pilih ruang —")}</select></td>
+            <td><select class="field-input rs-sel" data-f="sesi" ${dis}>${opsi(M.sesi, inf.sesi, (s) => `${s.nama} (${P.jam(s)})`, inf.campur && inf.diatur ? "— campuran —" : "— Pilih sesi —")}</select></td>
+            <td>${status}</td>
+            <td class="col-actions"><div class="row-actions">
+              <button type="button" class="btn btn-sm btn-solid" data-act="apply" ${dis}>Terapkan</button>
+              <button type="button" class="btn btn-sm btn-ghost" data-act="detail" ${dis}>Rincian</button>
+              <button type="button" class="btn btn-sm btn-ghost" data-act="clear" title="Kosongkan pembagian kelas ini" ${inf.diatur ? "" : "disabled"}>✕</button>
+            </div></td>
+          </tr>`;
+        }).join("");
+        const total = list.reduce((a, k) => a + infoKelas(k).anggota.length, 0);
+        document.getElementById("foot").textContent = `${list.length} kelas · ${total} siswa aktif`;
+      }
+
+      async function simpan(rows, hapusIds = []) {
+        if (rows.length) {
+          const { error } = await db.from("peserta").upsert(rows, { onConflict: "periode_id,siswa_id" });
+          if (error) throw new Error(friendlyError(error, "pembagian ruang"));
+        }
+        for (let i = 0; i < hapusIds.length; i += 200) {
+          const { error } = await db.from("peserta").delete().eq("periode_id", M.periode.id).in("siswa_id", hapusIds.slice(i, i + 200));
+          if (error) throw new Error(friendlyError(error, "pembagian ruang"));
+        }
+      }
+
+      async function applyKelas(k, tr) {
+        const ruang = Number(tr.querySelector('[data-f="ruang"]').value) || null;
+        const sesi = Number(tr.querySelector('[data-f="sesi"]').value) || null;
+        if (!ruang || !sesi) return toast("Pilih ruang dan sesi dulu.", true);
+        const inf = infoKelas(k);
+        if (inf.campur && inf.diatur) {
+          const ok = await confirmDialog({
+            title: "Samakan seluruh kelas?",
+            message: `Sebagian siswa ${esc(k.nama)} sudah diatur ke ruang/sesi yang berbeda. Semua ${inf.anggota.length} siswa akan dipindah ke ruang dan sesi yang dipilih.`,
+            okText: "Ya, samakan",
+            danger: false
+          });
+          if (!ok) return;
+        }
+        const rows = inf.anggota.map((s) => ({ periode_id: M.periode.id, siswa_id: s.id, ruang_id: ruang, sesi_id: sesi }));
+        try {
+          await simpan(rows);
+          rows.forEach((r) => M.peserta.set(r.siswa_id, r));
+          toast(`${k.nama}: ${rows.length} siswa diatur.`);
+          render();
+        } catch (err) {
+          toast(err.message, true);
+        }
+      }
+
+      async function clearKelas(k) {
+        const inf = infoKelas(k);
+        const ok = await confirmDialog({
+          title: "Kosongkan pembagian?",
+          message: `Pembagian ruang/sesi ${inf.diatur} siswa ${esc(k.nama)} di semester ini akan dihapus. Data siswanya tidak terhapus.`,
+          okText: "Kosongkan"
+        });
+        if (!ok) return;
+        const ids = inf.anggota.map((s) => s.id);
+        try {
+          await simpan([], ids);
+          ids.forEach((id) => M.peserta.delete(id));
+          toast(`Pembagian ${k.nama} dikosongkan.`);
+          render();
+        } catch (err) {
+          toast(err.message, true);
+        }
+      }
+
+      const detailModal = createModal();
+      detailModal.el.querySelector(".modal").classList.add("modal-wide");
+      function detailKelas(k) {
+        const inf = infoKelas(k);
+        const pilih = new Map(inf.anggota.map((s) => [s.id, { ...(M.peserta.get(s.id) || { ruang_id: null, sesi_id: null }) }]));
+        detailModal.head.textContent = `Rincian ${k.nama} — ${inf.anggota.length} siswa`;
+        detailModal.body.innerHTML = `
+          <div class="rs-bulk">
+            <span>Centang siswa, lalu pindahkan ke:</span>
+            <select class="field-input" id="bRuang">${opsi(M.ruang, null, (r) => r.nama, "— Ruang —")}</select>
+            <select class="field-input" id="bSesi">${opsi(M.sesi, null, (s) => s.nama, "— Sesi —")}</select>
+            <button type="button" class="btn btn-sm btn-ghost" id="bApply">Pindahkan</button>
+          </div>
+          <div class="data-table-wrap" style="max-height:55vh">
+            <table class="data-table">
+              <thead><tr><th class="col-no"><input type="checkbox" id="cAll" aria-label="Pilih semua" /></th><th>No. Peserta (NISN)</th><th>Nama</th><th>Ruang</th><th>Sesi</th></tr></thead>
+              <tbody>${inf.anggota.map((s) => `<tr data-s="${s.id}">
+                <td class="col-no"><input type="checkbox" class="cS" aria-label="Pilih ${esc(s.nama)}" /></td>
+                <td>${s.nisn ? esc(s.nisn) : `<span class="badge badge-danger">NISN kosong</span>`}</td>
+                <td>${esc(s.nama)}</td>
+                <td><select class="field-input rs-sel" data-f="ruang_id">${opsi(M.ruang, pilih.get(s.id).ruang_id, (r) => r.nama, "—")}</select></td>
+                <td><select class="field-input rs-sel" data-f="sesi_id">${opsi(M.sesi, pilih.get(s.id).sesi_id, (x) => x.nama, "—")}</select></td>
+              </tr>`).join("")}</tbody>
+            </table>
+          </div>
+          <div class="form-error" role="alert"></div>`;
+        detailModal.foot.innerHTML = `
+          <button type="button" class="btn btn-ghost" data-act="cancel">Batal</button>
+          <button type="button" class="btn btn-solid" data-act="save">Simpan</button>`;
+        const b = detailModal.body;
+        const err = b.querySelector(".form-error");
+        b.querySelector("#cAll").onchange = (e) => b.querySelectorAll(".cS").forEach((c) => (c.checked = e.target.checked));
+        b.addEventListener("change", (e) => {
+          const sel = e.target.closest("select[data-f]");
+          if (!sel) return;
+          pilih.get(Number(sel.closest("tr").dataset.s))[sel.dataset.f] = Number(sel.value) || null;
+        });
+        b.querySelector("#bApply").onclick = () => {
+          const r = Number(b.querySelector("#bRuang").value) || null;
+          const s = Number(b.querySelector("#bSesi").value) || null;
+          const rows = [...b.querySelectorAll(".cS:checked")].map((c) => c.closest("tr"));
+          if (!rows.length) return toast("Centang dulu siswa yang mau dipindah.", true);
+          if (!r && !s) return toast("Pilih ruang dan/atau sesi tujuan.", true);
+          rows.forEach((tr) => {
+            const p = pilih.get(Number(tr.dataset.s));
+            if (r) (p.ruang_id = r), (tr.querySelector('[data-f="ruang_id"]').value = r);
+            if (s) (p.sesi_id = s), (tr.querySelector('[data-f="sesi_id"]').value = s);
+          });
+          toast(`${rows.length} siswa dipindah. Klik Simpan untuk menyimpan.`);
+        };
+        detailModal.foot.querySelector('[data-act="cancel"]').onclick = detailModal.close;
+        detailModal.foot.querySelector('[data-act="save"]').onclick = async (ev) => {
+          err.classList.remove("show");
+          const setengah = [...pilih.entries()].filter(([, p]) => !p.ruang_id !== !p.sesi_id);
+          if (setengah.length) {
+            const nama = inf.anggota.find((s) => s.id === setengah[0][0]).nama;
+            err.textContent = `${nama}: isi ruang dan sesi keduanya, atau kosongkan keduanya.`;
+            return err.classList.add("show");
+          }
+          const rows = [];
+          const hapus = [];
+          pilih.forEach((p, id) => {
+            if (p.ruang_id) rows.push({ periode_id: M.periode.id, siswa_id: id, ruang_id: p.ruang_id, sesi_id: p.sesi_id });
+            else if (M.peserta.has(id)) hapus.push(id);
+          });
+          ev.target.disabled = true;
+          try {
+            await simpan(rows, hapus);
+            rows.forEach((r) => M.peserta.set(r.siswa_id, r));
+            hapus.forEach((id) => M.peserta.delete(id));
+            detailModal.close();
+            toast(`Pembagian ${k.nama} disimpan.`);
+            render();
+          } catch (e) {
+            err.textContent = e.message;
+            err.classList.add("show");
+          } finally {
+            ev.target.disabled = false;
+          }
+        };
+        detailModal.open();
+      }
+
+      tbody.addEventListener("click", (e) => {
+        const btn = e.target.closest("button[data-act]");
+        if (!btn) return;
+        const tr = btn.closest("tr");
+        const k = M.kelas.find((x) => String(x.id) === tr.dataset.k);
+        if (btn.dataset.act === "apply") applyKelas(k, tr);
+        else if (btn.dataset.act === "detail") detailKelas(k);
+        else clearKelas(k);
+      });
+      document.getElementById("q").addEventListener("input", render);
+      document.getElementById("fTingkat").addEventListener("change", render);
+      document.getElementById("reloadBtn").onclick = load;
+      load();
+    })();
+  </script>
+</body>
+</html>

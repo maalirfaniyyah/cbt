@@ -133,7 +133,8 @@
         <select class="field-input" id="${id}" name="${field.name}">${opts}</select>${help}</div>`;
     }
 
-    const type = ["number", "date"].includes(field.type) ? field.type : "text";
+    const type = ["number", "date", "time"].includes(field.type) ? field.type : "text";
+    if (field.type === "time" && value) value = String(value).slice(0, 5);
     return `<div class="field"><label for="${id}">${esc(field.label)}${req}</label>
       <input class="field-input" type="${type}" id="${id}" name="${field.name}"
         value="${esc(value ?? "")}" placeholder="${esc(field.placeholder || "")}"

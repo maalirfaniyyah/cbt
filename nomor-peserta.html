@@ -1,0 +1,198 @@
+<!DOCTYPE html>
+<html lang="id">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
+  <meta name="theme-color" content="#0f766e" id="themeColorMeta" />
+  <title>Nomor Peserta — CBT MA Al-Irfaniyyah</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:wght@400;500;600;700;800&display=swap" rel="stylesheet" />
+  <link rel="stylesheet" href="/assets/app.css?v=10" />
+</head>
+<body data-roles="operator" data-page-title="Nomor Peserta">
+  <main class="content">
+    <section class="page-card">
+      <div class="page-card-head">
+        <div>
+          <h2>Nomor Peserta</h2>
+          <p id="subtitle">Memuat...</p>
+        </div>
+        <div class="toolbar">
+          <input type="search" class="search-input" id="q" placeholder="Cari nama / NISN..." aria-label="Cari" />
+          <select class="field-input filter-select" id="fRuang" aria-label="Ruang"><option value="">Semua ruang</option></select>
+          <select class="field-input filter-select" id="fSesi" aria-label="Sesi"><option value="">Semua sesi</option></select>
+          <select class="field-input filter-select" id="fKelas" aria-label="Kelas"><option value="">Semua kelas</option></select>
+          <select class="field-input filter-select" id="fStatus" aria-label="Status">
+            <option value="">Semua siswa</option>
+            <option value="ok">Sudah diatur</option>
+            <option value="belum">Belum diatur ruang</option>
+            <option value="nisn">NISN kosong</option>
+          </select>
+          <button type="button" class="btn btn-ghost" id="reloadBtn" title="Muat ulang">↻</button>
+          <button type="button" class="btn btn-ghost" id="xlsBtn">⬇️ Excel</button>
+        </div>
+      </div>
+      <div id="warn" class="rs-ringkas"></div>
+      <div class="data-table-wrap">
+        <table class="data-table">
+          <thead><tr>
+            <th class="col-no">No</th>
+            <th>No. Peserta (NISN)</th>
+            <th>Nama</th>
+            <th>L/P</th>
+            <th>Kelas</th>
+            <th>Ruang</th>
+            <th>Sesi</th>
+          </tr></thead>
+          <tbody><tr><td colspan="7"><div class="table-state">Memuat data...</div></td></tr></tbody>
+        </table>
+      </div>
+      <div class="table-foot" id="foot"></div>
+    </section>
+  </main>
+
+  <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
+  <script src="/supabase-config.js"></script>
+  <script src="/supabase-client.js"></script>
+  <script src="/layout.js?v=6"></script>
+  <script src="/assets/crud.js?v=7"></script>
+  <script src="/assets/peserta.js?v=1"></script>
+  <script>
+    (() => {
+      if (!window.CBT_LAYOUT?.pageAllowed) return;
+      const db = CBT_AUTH.db;
+      const { toast, esc } = CBT_CRUD;
+      const P = CBT_PESERTA;
+      const tbody = document.querySelector("tbody");
+      const $ = (id) => document.getElementById(id);
+      let M = null;
+      let rows = [];
+
+      function isiFilter(sel, list, label) {
+        const v = sel.value;
+        sel.length = 1;
+        sel.insertAdjacentHTML("beforeend", list.map((x) => `<option value="${x.id}">${esc(label(x))}</option>`).join(""));
+        sel.value = v;
+      }
+
+      async function load() {
+        tbody.innerHTML = `<tr><td colspan="7"><div class="table-state">Memuat data...</div></td></tr>`;
+        try {
+          M = await P.loadAll(db);
+          $("subtitle").textContent = `Semester aktif ${P.semLabel(M.periode)}. Nomor peserta ujian memakai NISN siswa, ` +
+            `jadi tidak perlu dibuat. Ruang & sesi diatur di menu Atur Ruang/Sesi.`;
+          isiFilter($("fRuang"), M.ruang, (r) => r.nama);
+          isiFilter($("fSesi"), M.sesi, (s) => `${s.nama} (${P.jam(s)})`);
+          isiFilter($("fKelas"), M.kelas, (k) => k.nama);
+          const by = (list) => new Map(list.map((x) => [x.id, x]));
+          const R = by(M.ruang), S = by(M.sesi), K = by(M.kelas);
+          rows = M.siswa.map((s) => {
+            const p = M.peserta.get(s.id);
+            return { ...s, kelas: K.get(s.kelas_id), ruang: p && R.get(p.ruang_id), sesi: p && S.get(p.sesi_id) };
+          });
+          // urut: ruang, sesi, kelas, nama (yang belum diatur di akhir)
+          const key = (r) => [r.ruang ? r.ruang.kode : "\uffff", r.sesi ? String(r.sesi.jam_mulai) : "", r.kelas?.nama || "", r.nama];
+          rows.sort((a, b) => {
+            const ka = key(a), kb = key(b);
+            for (let i = 0; i < ka.length; i++) {
+              const c = ka[i].localeCompare(kb[i], "id", { numeric: true });
+              if (c) return c;
+            }
+            return 0;
+          });
+          renderWarn();
+          render();
+        } catch (err) {
+          tbody.innerHTML = `<tr><td colspan="7"><div class="table-state">${esc(err.message)}</div></td></tr>`;
+          $("subtitle").textContent = "";
+        }
+      }
+
+      function renderWarn() {
+        const tanpaNisn = rows.filter((r) => !r.nisn).length;
+        const belum = rows.filter((r) => !r.ruang).length;
+        $("warn").innerHTML = `<div class="chips">
+            <span class="chip ok">${rows.length} siswa aktif</span>
+            <span class="chip ${belum ? "err" : "ok"}">Belum diatur ruang: ${belum}</span>
+            <span class="chip ${tanpaNisn ? "err" : "ok"}">NISN kosong: ${tanpaNisn}</span>
+          </div>
+          ${tanpaNisn ? `<div class="info-box"><div>Ada <b>${tanpaNisn} siswa tanpa NISN</b>, jadi belum punya nomor peserta.
+            Lengkapi NISN-nya di <a href="/siswa.html">Data Umum → Siswa</a>. Siapa saja: pilih filter "NISN kosong" di atas.</div></div>` : ""}
+          ${belum ? `<div class="info-box"><div><b>${belum} siswa</b> belum punya ruang/sesi. Atur di <a href="/atur-ruang-sesi.html">Data Ujian → Atur Ruang/Sesi</a>.</div></div>` : ""}`;
+      }
+
+      function filtered() {
+        const q = $("q").value.trim().toLowerCase();
+        const fr = $("fRuang").value, fs = $("fSesi").value, fk = $("fKelas").value, st = $("fStatus").value;
+        return rows.filter((r) =>
+          (!fr || String(r.ruang?.id) === fr) &&
+          (!fs || String(r.sesi?.id) === fs) &&
+          (!fk || String(r.kelas_id) === fk) &&
+          (!st || (st === "ok" ? r.ruang && r.nisn : st === "belum" ? !r.ruang : !r.nisn)) &&
+          (!q || `${r.nama} ${r.nisn || ""} ${r.nis || ""}`.toLowerCase().includes(q))
+        );
+      }
+
+      function render() {
+        const list = filtered();
+        tbody.innerHTML = list.length
+          ? list.map((r, i) => `<tr>
+              <td class="col-no">${i + 1}</td>
+              <td>${r.nisn ? `<b class="mono">${esc(r.nisn)}</b>` : `<span class="badge badge-danger">NISN kosong</span>`}</td>
+              <td>${esc(r.nama)}</td>
+              <td>${esc(r.jk || "-")}</td>
+              <td>${esc(r.kelas?.nama || "-")}</td>
+              <td>${r.ruang ? esc(r.ruang.nama) : `<span class="badge badge-muted">Belum diatur</span>`}</td>
+              <td>${r.sesi ? `${esc(r.sesi.nama)} <small style="color:var(--text-muted)">${P.jam(r.sesi)}</small>` : "-"}</td>
+            </tr>`).join("")
+          : `<tr><td colspan="7"><div class="table-state">${rows.length ? "Tidak ada siswa yang cocok dengan filter." : "Belum ada siswa aktif yang punya kelas."}</div></td></tr>`;
+        $("foot").textContent = `Menampilkan ${list.length} dari ${rows.length} siswa`;
+      }
+
+      let xlsxPromise = null;
+      const loadXlsx = () =>
+        (xlsxPromise ||= new Promise((resolve, reject) => {
+          const s = document.createElement("script");
+          s.src = "https://cdn.sheetjs.com/xlsx-0.20.3/package/dist/xlsx.full.min.js";
+          s.onload = () => resolve(window.XLSX);
+          s.onerror = () => {
+            xlsxPromise = null;
+            reject(new Error("Gagal memuat modul Excel. Periksa koneksi internet."));
+          };
+          document.head.appendChild(s);
+        }));
+
+      $("xlsBtn").onclick = async () => {
+        const list = filtered();
+        if (!list.length) return toast("Tidak ada data untuk diunduh.", true);
+        try {
+          const XLSX = await loadXlsx();
+          const ws = XLSX.utils.json_to_sheet(list.map((r, i) => ({
+            No: i + 1,
+            "No. Peserta (NISN)": r.nisn || "",
+            NIS: r.nis || "",
+            Nama: r.nama,
+            "L/P": r.jk || "",
+            Kelas: r.kelas?.nama || "",
+            Ruang: r.ruang?.nama || "",
+            Sesi: r.sesi ? r.sesi.nama : "",
+            Jam: r.sesi ? P.jam(r.sesi) : ""
+          })));
+          ws["!cols"] = [{ wch: 5 }, { wch: 18 }, { wch: 10 }, { wch: 32 }, { wch: 5 }, { wch: 12 }, { wch: 18 }, { wch: 10 }, { wch: 12 }];
+          const wb = XLSX.utils.book_new();
+          XLSX.utils.book_append_sheet(wb, ws, "Nomor Peserta");
+          XLSX.writeFile(wb, `nomor-peserta-${new Date().toISOString().slice(0, 10)}.xlsx`);
+        } catch (err) {
+          toast(err.message, true);
+        }
+      };
+
+      ["q"].forEach((id) => $(id).addEventListener("input", render));
+      ["fRuang", "fSesi", "fKelas", "fStatus"].forEach((id) => $(id).addEventListener("change", render));
+      $("reloadBtn").onclick = load;
+      load();
+    })();
+  </script>
+</body>
+</html>

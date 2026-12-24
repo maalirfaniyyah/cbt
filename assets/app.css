@@ -2007,3 +2007,42 @@ body.dark .tag.jab {
   padding: 12px 34px;
   font-size: 1rem;
 }
+/* ---------- Atur Ruang/Sesi & Nomor Peserta ---------- */
+.rs-ringkas {
+  padding: 14px 18px 0;
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+.rs-ringkas:empty { display: none; }
+.rs-matrix-wrap { overflow-x: auto; }
+.rs-matrix {
+  border-collapse: collapse;
+  font-size: 0.85rem;
+  min-width: 320px;
+}
+.rs-matrix th,
+.rs-matrix td {
+  border: 1px solid var(--border);
+  padding: 6px 12px;
+  text-align: center;
+}
+.rs-matrix thead th { background: var(--surface-soft); font-weight: 700; }
+.rs-matrix thead th small { display: block; font-weight: 500; color: var(--text-muted); }
+.rs-matrix tbody th { text-align: left; font-weight: 600; }
+.rs-matrix td.nol { color: var(--text-muted); }
+.rs-sel { min-width: 130px; padding: 6px 8px; }
+.rs-bulk {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+  font-size: 0.85rem;
+}
+.rs-bulk select { width: auto; min-width: 120px; }
+.badge-warn {
+  background: rgba(217, 119, 6, 0.14);
+  color: #b45309;
+}
+body.dark .badge-warn { color: #fbbf24; }
+.rs-matrix th { text-transform: none; letter-spacing: 0; }

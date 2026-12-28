@@ -8,7 +8,7 @@
   <link rel="preconnect" href="https://fonts.googleapis.com" />
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
   <link href="https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:wght@400;500;600;700;800&display=swap" rel="stylesheet" />
-  <link rel="stylesheet" href="/assets/app.css?v=15" />
+  <link rel="stylesheet" href="/assets/app.css?v=16" />
 </head>
 <body data-roles="operator,guru" data-page-title="Jadwal">
   <main class="content">
@@ -167,8 +167,7 @@
             <td>${kn.length ? esc(kn.join(", ")) : "-"}</td>
             <td class="jd-opsi">${[
               r.acak_soal || r.acak_opsi ? `<span title="Acak: ${[r.acak_soal && "urutan soal", r.acak_opsi && "pilihan jawaban"].filter(Boolean).join(" + ")}">🔀 Acak ${r.acak_soal && r.acak_opsi ? "soal+opsi" : r.acak_soal ? "soal" : "opsi"}</span>` : "",
-              r.pakai_token ? `<span title="Siswa perlu token untuk mulai">🔑 Token</span>` : "",
-              r.tampil_nilai ? `<span title="Nilai tampil ke siswa setelah selesai">📊 Nilai</span>` : ""
+              r.pakai_token ? `<span title="Siswa perlu token untuk mulai">🔑 Token</span>` : ""
             ].filter(Boolean).join("") || "-"}</td>
             <td>${status}</td>
             <td class="col-actions"><div class="row-actions">${bisaUbah(r)
@@ -214,7 +213,6 @@
             ${cek("acak_soal", "Acak urutan soal", "Tiap siswa mendapat urutan soal berbeda")}
             ${cek("acak_opsi", "Acak pilihan jawaban", "Urutan A–E diacak per siswa")}
             ${cek("pakai_token", "Pakai token", "Siswa harus memasukkan token dari pengawas")}
-            ${cek("tampil_nilai", "Tampilkan nilai ke siswa", "Nilai muncul setelah siswa selesai")}
             ${cek("aktif", "Jadwal aktif", "Nonaktif = disimpan tapi belum bisa dikerjakan")}
           </div>
           <div class="form-error jd-full" role="alert"></div>
@@ -268,7 +266,7 @@
             kelas_ids: ms ? ms.get().map(Number) : [],
             tanggal: f.querySelector("#jTgl").value,
             durasi_menit: Number(f.querySelector("#jDur").value),
-            ...Object.fromEntries(["acak_soal", "acak_opsi", "pakai_token", "tampil_nilai", "aktif"].map((n) => [n, f.querySelector(`[name=${n}]`).checked]))
+            ...Object.fromEntries(["acak_soal", "acak_opsi", "pakai_token", "aktif"].map((n) => [n, f.querySelector(`[name=${n}]`).checked]))
           };
           if (!payload.jenis_ujian_id) return showErr("Pilih jenis ujian.");
           if (!payload.bank_soal_id) return showErr("Pilih bank soal.");

@@ -1,0 +1,217 @@
+<!DOCTYPE html>
+<html lang="id">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
+  <meta name="theme-color" content="#0f766e" id="themeColorMeta" />
+  <title>Status Siswa — CBT MA Al-Irfaniyyah</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:wght@400;500;600;700;800&display=swap" rel="stylesheet" />
+  <link rel="stylesheet" href="/assets/app.css?v=16" />
+</head>
+<body data-roles="operator,guru" data-page-title="Status Siswa">
+  <main class="content">
+    <section class="page-card">
+      <div class="page-card-head">
+        <div>
+          <h2>Status Siswa</h2>
+          <p id="subtitle">Memuat...</p>
+        </div>
+        <div class="toolbar">
+          <input type="date" class="field-input filter-select" id="fTgl" aria-label="Tanggal" />
+          <select class="field-input filter-select" id="fUjian" aria-label="Jadwal"></select>
+          <button type="button" class="btn btn-ghost" id="reloadBtn" title="Muat ulang">↻</button>
+        </div>
+      </div>
+      <div class="toolbar st-filter">
+        <input type="search" class="search-input" id="q" placeholder="Cari nama / NISN..." aria-label="Cari" />
+        <select class="field-input filter-select" id="fRuang" aria-label="Ruang"><option value="">Semua ruang</option></select>
+        <select class="field-input filter-select" id="fSesi" aria-label="Sesi"><option value="">Semua sesi</option></select>
+        <select class="field-input filter-select" id="fStatus" aria-label="Status">
+          <option value="">Semua status</option>
+          <option value="belum">Belum mulai</option>
+          <option value="mengerjakan">Sedang mengerjakan</option>
+          <option value="selesai">Selesai</option>
+        </select>
+        <label class="rs-cek"><input type="checkbox" id="autoOn" checked /> Perbarui otomatis (20 detik)</label>
+      </div>
+      <div id="ringkas" class="st-ringkas"></div>
+      <div class="data-table-wrap">
+        <table class="data-table">
+          <thead><tr>
+            <th class="col-no">No</th>
+            <th>NISN</th>
+            <th>Nama</th>
+            <th>Kelas</th>
+            <th>Ruang / Sesi</th>
+            <th>Status</th>
+            <th>Dijawab</th>
+            <th>Waktu</th>
+            <th class="col-aksi">Aksi</th>
+          </tr></thead>
+          <tbody id="tbody"><tr><td colspan="9" class="table-state">Memuat data...</td></tr></tbody>
+        </table>
+      </div>
+    </section>
+  </main>
+
+  <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
+  <script src="/supabase-config.js"></script>
+  <script src="/supabase-client.js"></script>
+  <script src="/layout.js?v=8"></script>
+  <script src="/assets/crud.js?v=7"></script>
+  <script src="/assets/ujian.js?v=1"></script>
+  <script>
+    (() => {
+      if (!window.CBT_LAYOUT?.pageAllowed) return;
+      const db = CBT_AUTH.db;
+      const { toast, esc, confirmDialog } = CBT_CRUD;
+      const U = CBT_UJIAN;
+      const isOp = CBT_LAYOUT.role === "operator";
+      const $ = (id) => document.getElementById(id);
+      const tbody = $("tbody");
+      let D = null;
+      let rows = [];
+      let selisih = 0;
+      let auto = null;
+      let myGuruId = null;
+
+      const kelasNama = (ids) => (ids || []).map((id) => D.kelas.find((k) => k.id === id)?.nama).filter(Boolean).join(", ");
+      const jam = (iso) => (iso ? new Date(iso).toLocaleTimeString("id-ID", { hour: "2-digit", minute: "2-digit", timeZone: "Asia/Jakarta" }).replace(".", ":") : "");
+
+      async function load() {
+        try {
+          if (!isOp && !myGuruId) {
+            const { data: u } = await db.auth.getUser();
+            const p = U.must(await db.from("profil").select("guru_id").eq("id", u.user.id).maybeSingle(), "profil");
+            myGuruId = p?.guru_id;
+            if (!myGuruId) throw new Error("Akun ini belum terhubung ke data guru. Hubungi operator.");
+          }
+          D = await U.loadDasar(db);
+          if (!isOp) {
+            // guru: jadwal buatannya, dari bank soalnya, atau tanggal ia mengawas
+            const { data: pw } = await db.from("pengawas_ruang").select("tanggal").eq("periode_id", D.periode.id).eq("guru_id", myGuruId);
+            const tglAwas = new Set((pw || []).map((x) => x.tanggal));
+            D.ujian = D.ujian.filter((u) => u.dibuat_guru_id === myGuruId || u.bank_soal?.guru_id === myGuruId || tglAwas.has(u.tanggal));
+          }
+          $("subtitle").textContent = `Pantau siswa yang sedang ujian. Reset login bila siswa pindah/ganti perangkat (jawaban tetap tersimpan).`;
+          $("fRuang").innerHTML = `<option value="">Semua ruang</option>` + D.ruang.map((r) => `<option value="${r.id}">${esc(r.nama)}</option>`).join("");
+          $("fSesi").innerHTML = `<option value="">Semua sesi</option>` + D.sesi.map((s) => `<option value="${s.id}">${esc(s.nama)}</option>`).join("");
+          if (!$("fTgl").value) $("fTgl").value = U.daftarTanggal(D.ujian).bawaan || U.today();
+          isiJadwal();
+        } catch (err) {
+          tbody.innerHTML = `<tr><td colspan="9" class="table-state">${esc(err.message)}</td></tr>`;
+          $("subtitle").textContent = "";
+        }
+      }
+
+      function isiJadwal() {
+        const list = D.ujian.filter((u) => u.tanggal === $("fTgl").value).sort((a, b) => (a.jam_ke || 1) - (b.jam_ke || 1) || a.id - b.id);
+        const pilih = $("fUjian").value;
+        $("fUjian").innerHTML = list.length
+          ? list.map((u) => `<option value="${u.id}">${u.jam_ke ? `Jam ke-${u.jam_ke} · ` : ""}${esc(u.bank_soal?.mapel?.nama || u.bank_soal?.kode || "-")} · ${esc(kelasNama(u.kelas_ids))}</option>`).join("")
+          : `<option value="">Tidak ada jadwal</option>`;
+        if (list.some((u) => String(u.id) === pilih)) $("fUjian").value = pilih;
+        muat();
+      }
+
+      async function muat() {
+        const id = Number($("fUjian").value);
+        if (!id) {
+          rows = [];
+          $("ringkas").innerHTML = "";
+          tbody.innerHTML = `<tr><td colspan="9" class="table-state">Tidak ada jadwal ujian aktif pada ${esc(U.fmtTgl($("fTgl").value))}.</td></tr>`;
+          return;
+        }
+        const { data, error } = await db.rpc("status_ujian", { p_ujian_id: id });
+        if (error) {
+          tbody.innerHTML = `<tr><td colspan="9" class="table-state">${esc(/function|schema cache/i.test(error.message) ? "Fitur ujian siswa belum aktif di database (migrasi 015)." : error.message)}</td></tr>`;
+          return;
+        }
+        if (Number($("fUjian").value) !== id) return;
+        selisih = new Date(data.sekarang).getTime() - Date.now();
+        rows = data.siswa || [];
+        render();
+      }
+
+      function sisa(iso) {
+        const ms = new Date(iso).getTime() - (Date.now() + selisih);
+        if (ms <= 0) return "waktu habis";
+        const m = Math.ceil(ms / 60000);
+        return `sisa ${m >= 60 ? `${Math.floor(m / 60)} j ${m % 60} m` : `${m} menit`}`;
+      }
+
+      function render() {
+        const q = $("q").value.trim().toLowerCase();
+        const fr = $("fRuang").value, fs = $("fSesi").value, fst = $("fStatus").value;
+        const list = rows.filter((r) =>
+          (!q || r.nama.toLowerCase().includes(q) || String(r.nisn || "").includes(q)) &&
+          (!fr || String(r.ruang_id) === fr) && (!fs || String(r.sesi_id) === fs) && (!fst || r.status === fst));
+        const n = (st) => rows.filter((r) => r.status === st).length;
+        $("ringkas").innerHTML = `
+          <span class="st-chip">${rows.length} peserta</span>
+          <span class="st-chip">⚪ ${n("belum")} belum mulai</span>
+          <span class="st-chip st-kerja">🟡 ${n("mengerjakan")} mengerjakan</span>
+          <span class="st-chip st-done">🟢 ${n("selesai")} selesai</span>
+          <span class="st-chip">💻 ${rows.filter((r) => r.login).length} sedang login</span>`;
+        if (!list.length) {
+          tbody.innerHTML = `<tr><td colspan="9" class="table-state">${rows.length ? "Tidak ada siswa yang cocok dengan filter." : "Belum ada peserta untuk jadwal ini."}</td></tr>`;
+          return;
+        }
+        tbody.innerHTML = list.map((r, i) => {
+          const badge = { belum: `<span class="badge badge-muted">Belum mulai</span>`, mengerjakan: `<span class="badge badge-warn">Mengerjakan</span>`, selesai: `<span class="badge badge-success">Selesai</span>` }[r.status];
+          const waktu = r.status === "mengerjakan" ? `mulai ${jam(r.mulai)} · ${sisa(r.batas)}` : r.status === "selesai" ? `${jam(r.mulai)}–${jam(r.selesai)}` : "";
+          const bisaReset = r.login || (r.status === "mengerjakan" && r.terkunci);
+          return `<tr>
+            <td class="col-no">${i + 1}</td>
+            <td class="mono">${esc(r.nisn || "-")}</td>
+            <td><b>${esc(r.nama)}</b>${r.login ? ` <span title="Sedang login" class="st-on">●</span>` : ""}</td>
+            <td>${esc(r.kelas || "-")}</td>
+            <td>${r.ruang ? `${esc(r.ruang)} · ${esc(r.sesi || "-")}${r.urut ? ` · kursi ${r.urut}` : ""}` : `<span class="badge badge-muted">Belum diatur</span>`}</td>
+            <td>${badge}${r.status === "mengerjakan" && !r.terkunci ? ` <span class="badge badge-muted" title="Sudah di-reset, menunggu siswa login lagi">di-reset</span>` : ""}</td>
+            <td>${r.total ? `${r.terjawab}/${r.total}` : "-"}</td>
+            <td>${esc(waktu)}</td>
+            <td class="col-aksi">
+              ${bisaReset ? `<button class="btn btn-sm btn-ghost" data-reset="${r.siswa_id}" title="Lepas kunci perangkat; siswa login lagi (jawaban tetap)">🔓 Reset login</button>` : ""}
+              ${r.status === "mengerjakan" ? `<button class="btn btn-sm btn-ghost" data-paksa="${r.siswa_id}" title="Akhiri ujian siswa ini sekarang">⏹ Selesaikan</button>` : ""}
+            </td>
+          </tr>`;
+        }).join("");
+      }
+
+      tbody.addEventListener("click", async (e) => {
+        const b = e.target.closest("[data-reset],[data-paksa]");
+        if (!b) return;
+        const sid = Number(b.dataset.reset || b.dataset.paksa);
+        const r = rows.find((x) => x.siswa_id === sid);
+        const reset = Boolean(b.dataset.reset);
+        const ok = await confirmDialog(reset
+          ? { title: "Reset login siswa?", message: `<b>${esc(r.nama)}</b> akan keluar dari perangkatnya dan bisa login lagi di perangkat lain. Jawaban yang sudah tersimpan <b>tetap ada</b>. Untuk melanjutkan ujian, siswa memasukkan token lagi.`, okText: "Reset login", danger: false }
+          : { title: "Selesaikan ujian siswa?", message: `Ujian <b>${esc(r.nama)}</b> diakhiri sekarang dan dinilai dari jawaban yang sudah tersimpan. Siswa tidak bisa melanjutkan lagi.`, okText: "Selesaikan" });
+        if (!ok) return;
+        b.disabled = true;
+        const { error } = await db.rpc(reset ? "reset_login_siswa" : "paksa_selesai", { p_ujian_id: Number($("fUjian").value), p_siswa_id: sid });
+        if (error) {
+          b.disabled = false;
+          return toast(error.message, true);
+        }
+        toast(reset ? "Login siswa di-reset." : "Ujian siswa diselesaikan.");
+        muat();
+      });
+
+      $("fTgl").onchange = isiJadwal;
+      $("fUjian").onchange = muat;
+      ["q", "fRuang", "fSesi", "fStatus"].forEach((id) => $(id).addEventListener("input", render));
+      $("reloadBtn").onclick = muat;
+      function setAuto() {
+        clearInterval(auto);
+        if ($("autoOn").checked) auto = setInterval(() => !document.hidden && muat(), 20000);
+      }
+      $("autoOn").onchange = setAuto;
+      setAuto();
+      load();
+    })();
+  </script>
+</body>
+</html>

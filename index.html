@@ -408,8 +408,12 @@
       display: block;
     }
 
-    body.role-siswa #loginForm {
+    body.role-siswa .form-options {
       display: none;
+    }
+
+    body.role-siswa .siswa-info {
+      margin-bottom: 14px;
     }
 
     .footer {
@@ -501,13 +505,9 @@
         </div>
 
         <div class="siswa-info">
-          <strong>Ujian siswa dilaksanakan di lab sekolah</strong>
-          Login siswa tidak tersedia di website ini. Saat ujian:
-          <ol>
-            <li>Sambungkan HP atau komputer ke WiFi lab ujian.</li>
-            <li>Buka alamat Server Ujian yang diberikan pengawas.</li>
-            <li>Masuk dengan nomor peserta, password, dan token dari kartu ujian.</li>
-          </ol>
+          <strong>Login peserta ujian</strong>
+          Masuk dengan NISN (No. Peserta) dan password yang tertulis di kartu peserta ujian.
+          Token ujian dibacakan pengawas saat ujian dimulai.
         </div>
 
         <form id="loginForm" autocomplete="on" novalidate>
@@ -600,8 +600,15 @@
       togglePass.textContent = hidden ? "🙈" : "👁️";
     });
 
-    // Siswa tidak login online: ujian dilakukan di Server Ujian lokal (lab).
+    // Siswa: NISN + password kartu, tanpa akun Supabase (fungsi database siswa_login).
     const roleConfig = {
+      siswa: {
+        userLabel: "NISN (No. Peserta)",
+        userPlaceholder: "Masukkan NISN",
+        inputMode: "numeric",
+        passPlaceholder: "Password di kartu peserta",
+        btnText: "Masuk Ujian"
+      },
       guru: {
         userLabel: "NUPTK / NIP / Email Guru",
         userPlaceholder: "Masukkan NUPTK atau NIP",
@@ -660,8 +667,42 @@
         usernameInput.inputMode = cfg.inputMode;
         passwordInput.placeholder = cfg.passPlaceholder;
         submitBtn.textContent = cfg.btnText;
+        usernameInput.value = activeRole === "siswa" ? "" : savedEmail || "";
+        passwordInput.value = "";
+        localStorage.setItem("cbt_login_tab", activeRole);
       });
     });
+
+    // Tab terakhir dipakai (komputer lab tetap di Siswa); #siswa dari halaman ujian.
+    const tabAwal = location.hash === "#siswa" ? "siswa" : localStorage.getItem("cbt_login_tab");
+    if (tabAwal && tabAwal !== "guru") document.querySelector(`.role-tab[data-role="${tabAwal}"]`)?.click();
+    const pesanSiswa = sessionStorage.getItem("cbt_siswa_pesan");
+    if (pesanSiswa) {
+      sessionStorage.removeItem("cbt_siswa_pesan");
+      showError(pesanSiswa);
+    }
+
+    // Penanda perangkat (untuk kunci satu perangkat selama ujian).
+    function perangkatId() {
+      let id = localStorage.getItem("cbt_perangkat");
+      if (!id || id.length < 8) {
+        id = Array.from(crypto.getRandomValues(new Uint8Array(16)), (b) => b.toString(16).padStart(2, "0")).join("");
+        localStorage.setItem("cbt_perangkat", id);
+      }
+      return id;
+    }
+
+    async function loginSiswa(nisn, password) {
+      const { data, error } = await window.CBT_AUTH.db.rpc("siswa_login", {
+        p_nisn: nisn,
+        p_password: password,
+        p_perangkat: perangkatId()
+      });
+      if (error) throw error;
+      if (!data?.ok) return showError(data?.pesan || "Login gagal.");
+      localStorage.setItem("cbt_siswa", JSON.stringify({ token: data.token, nama: data.nama, nisn: data.nisn, kelas: data.kelas }));
+      window.location.replace("/ujian-siswa.html");
+    }
 
     document.getElementById("loginForm").addEventListener("submit", async (e) => {
       e.preventDefault();
@@ -672,7 +713,7 @@
       const remember = rememberInput.checked;
 
       if (!email || !password) {
-        showError(`${activeRole === "guru" ? "NUPTK/NIP" : "Email"} dan password wajib diisi.`);
+        showError(`${activeRole === "siswa" ? "NISN" : activeRole === "guru" ? "NUPTK/NIP" : "Email"} dan password wajib diisi.`);
         return;
       }
       if (!window.CBT_AUTH) {
@@ -685,6 +726,10 @@
       submitBtn.textContent = "Memeriksa...";
 
       try {
+        if (activeRole === "siswa") {
+          await loginSiswa(email, password);
+          return;
+        }
         const result = await window.CBT_AUTH.login(email, password, activeRole, remember);
         if (!result.ok) {
           showError(result.message);

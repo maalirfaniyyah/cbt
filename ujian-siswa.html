@@ -1,0 +1,663 @@
+<!DOCTYPE html>
+<html lang="id">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <meta name="robots" content="noindex" />
+  <title>Ujian Siswa | A-CBT MA Al-Irfaniyyah</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:wght@400;500;600;700;800&display=swap" rel="stylesheet" />
+  <link href="https://fonts.googleapis.com/css2?family=Noto+Naskh+Arabic:wght@400;700&display=swap" rel="stylesheet" />
+  <link rel="stylesheet" href="/assets/app.css?v=16" />
+  <style>
+    body.us { display: block; min-height: 100dvh; background: var(--bg); }
+    .us-top {
+      position: sticky; top: 0; z-index: 20; display: flex; align-items: center; gap: 12px;
+      padding: 10px 16px; background: var(--brand-dark); color: #fff;
+    }
+    .us-top img { width: 38px; height: 38px; object-fit: contain; background: #fff; border-radius: 8px; padding: 2px; }
+    .us-top .us-sek { font-weight: 800; font-size: 0.98rem; line-height: 1.2; }
+    .us-top .us-sub { font-size: 0.76rem; opacity: 0.8; }
+    .us-top .us-grow { flex: 1; min-width: 0; }
+    .us-top .btn-ghost { background: rgba(255, 255, 255, 0.12); color: #fff; border-color: rgba(255, 255, 255, 0.25); }
+    .us-wrap { max-width: 980px; margin: 0 auto; padding: 18px 14px 40px; }
+    .us-hello { margin-bottom: 14px; }
+    .us-hello h1 { font-size: 1.25rem; }
+    .us-hello p { color: var(--text-muted); font-size: 0.88rem; }
+    .us-list { display: grid; gap: 12px; }
+    .us-card {
+      display: flex; gap: 14px; align-items: center; flex-wrap: wrap;
+      background: var(--surface); border: 1px solid var(--border); border-radius: 14px; padding: 14px 16px; box-shadow: var(--shadow);
+    }
+    .us-card .us-grow { flex: 1; min-width: 220px; }
+    .us-card h3 { font-size: 1.05rem; }
+    .us-meta { display: flex; flex-wrap: wrap; gap: 6px 14px; color: var(--text-muted); font-size: 0.82rem; margin-top: 4px; }
+    .us-badge { display: inline-block; padding: 3px 10px; border-radius: 999px; font-size: 0.74rem; font-weight: 700; }
+    .us-badge.belum { background: var(--surface-soft); color: var(--text-muted); border: 1px solid var(--border); }
+    .us-badge.mengerjakan { background: #fef3c7; color: #92400e; }
+    .us-badge.selesai { background: #dcfce7; color: #166534; }
+    .us-empty { text-align: center; padding: 40px 16px; color: var(--text-muted); background: var(--surface); border-radius: 14px; border: 1px dashed var(--border); }
+    .us-msg { margin: 10px 0; padding: 12px 14px; border-radius: 12px; background: var(--danger-soft); color: var(--danger); font-size: 0.88rem; display: none; }
+    .us-msg.show { display: block; }
+
+    /* ---- layar ujian ---- */
+    .ux-bar {
+      position: sticky; top: 0; z-index: 20; display: flex; align-items: center; gap: 10px; flex-wrap: wrap;
+      padding: 8px 14px; background: var(--brand-dark); color: #fff;
+    }
+    .ux-bar .ux-mapel { font-weight: 800; font-size: 0.98rem; }
+    .ux-bar .ux-nama { font-size: 0.75rem; opacity: 0.8; }
+    .ux-timer {
+      font-variant-numeric: tabular-nums; font-weight: 800; font-size: 1.15rem; padding: 4px 12px; border-radius: 10px;
+      background: rgba(255, 255, 255, 0.14);
+    }
+    .ux-timer.hampir { background: #dc2626; animation: kedip 1s infinite; }
+    @keyframes kedip { 50% { opacity: 0.6; } }
+    .ux-bar .btn { min-height: 34px; }
+    .ux-bar .btn-ghost { background: rgba(255, 255, 255, 0.12); color: #fff; border-color: rgba(255, 255, 255, 0.25); }
+    .ux-simpan { font-size: 0.74rem; opacity: 0.85; min-width: 92px; text-align: right; }
+    .ux-simpan.err { color: #fecaca; opacity: 1; font-weight: 700; }
+    .ux-body { display: grid; grid-template-columns: 1fr 260px; gap: 16px; max-width: 1180px; margin: 0 auto; padding: 16px 14px 90px; }
+    .ux-main { background: var(--surface); border: 1px solid var(--border); border-radius: 14px; padding: 18px 20px; min-width: 0; font-size: var(--fs, 1rem); }
+    .ux-head { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; margin-bottom: 10px; }
+    .ux-no { background: var(--primary); color: #fff; font-weight: 800; border-radius: 10px; padding: 4px 12px; font-size: 0.95rem; }
+    .ux-tipe { color: var(--text-muted); font-size: 0.8rem; font-weight: 700; }
+    .ux-q { line-height: 1.7; margin: 6px 0 16px; overflow-wrap: anywhere; }
+    .ux-q img, .ux-opt img { max-width: 100%; height: auto; border-radius: 6px; }
+    .ux-q table, .ux-opt table { border-collapse: collapse; }
+    .ux-q td, .ux-q th { border: 1px solid var(--border); padding: 4px 8px; white-space: normal; }
+    .ux-opts { display: grid; gap: 10px; }
+    .ux-opt {
+      display: flex; gap: 12px; align-items: flex-start; padding: 12px 14px; border: 2px solid var(--border); border-radius: 12px;
+      cursor: pointer; background: var(--surface); text-align: start; color: var(--text); font: inherit; width: 100%;
+    }
+    .ux-opt:hover { border-color: var(--primary); }
+    .ux-opt.pilih { border-color: var(--primary); background: var(--primary-soft); }
+    .ux-huruf {
+      flex: 0 0 auto; width: 32px; height: 32px; border-radius: 50%; display: grid; place-items: center;
+      border: 2px solid var(--border); font-weight: 800; font-family: "Plus Jakarta Sans", sans-serif; font-size: 0.9rem;
+    }
+    .ux-opt.kotak .ux-huruf { border-radius: 8px; }
+    .ux-opt.pilih .ux-huruf { background: var(--primary); border-color: var(--primary); color: #fff; }
+    .ux-opt .ux-teks { flex: 1; min-width: 0; line-height: 1.6; padding-top: 3px; overflow-wrap: anywhere; }
+    .ux-bs { display: flex; gap: 12px; flex-wrap: wrap; }
+    .ux-bs .ux-opt { width: auto; min-width: 150px; justify-content: center; font-weight: 800; }
+    .ux-jodoh { width: 100%; border-collapse: collapse; }
+    .ux-jodoh td { padding: 8px 6px; border-bottom: 1px solid var(--border); vertical-align: middle; white-space: normal; }
+    .ux-jodoh select, .ux-isian, .ux-essay {
+      width: 100%; padding: 10px 12px; border: 2px solid var(--border); border-radius: 10px; background: var(--surface);
+      color: var(--text); font: inherit;
+    }
+    .ux-jodoh select { min-width: 140px; }
+    .ux-isian:focus, .ux-essay:focus, .ux-jodoh select:focus { outline: none; border-color: var(--primary); }
+    .ux-essay { min-height: 180px; resize: vertical; line-height: 1.6; }
+    .ux-kanan { margin-top: 14px; padding: 10px 14px; background: var(--surface-soft); border-radius: 10px; }
+    .ux-kanan div { display: flex; gap: 8px; margin: 4px 0; }
+    .ux-nav {
+      position: fixed; left: 0; right: 0; bottom: 0; z-index: 15; display: flex; gap: 10px; justify-content: center; align-items: center;
+      padding: 10px 14px; background: var(--surface); border-top: 1px solid var(--border); box-shadow: 0 -6px 16px rgba(0, 0, 0, 0.05);
+    }
+    .ux-nav .btn { min-height: 44px; min-width: 120px; }
+    .ux-ragu { display: inline-flex; align-items: center; gap: 8px; padding: 0 16px; min-height: 44px; border-radius: 10px; background: #fef3c7; color: #92400e; font-weight: 800; cursor: pointer; user-select: none; }
+    .ux-ragu input { width: 18px; height: 18px; accent-color: #d97706; }
+    .ux-side { background: var(--surface); border: 1px solid var(--border); border-radius: 14px; padding: 14px; align-self: start; position: sticky; top: 70px; }
+    .ux-side h4 { font-size: 0.86rem; margin-bottom: 10px; }
+    .ux-grid { display: grid; grid-template-columns: repeat(5, 1fr); gap: 6px; }
+    .ux-grid button {
+      height: 38px; border-radius: 8px; border: 1px solid var(--border); background: var(--surface-soft); color: var(--text);
+      font: inherit; font-weight: 700; font-size: 0.85rem; cursor: pointer;
+    }
+    .ux-grid button.isi { background: var(--primary); border-color: var(--primary); color: #fff; }
+    .ux-grid button.ragu { background: #f59e0b; border-color: #f59e0b; color: #fff; }
+    .ux-grid button.kini { outline: 3px solid var(--text); outline-offset: 1px; }
+    .ux-legend { display: grid; gap: 4px; margin: 12px 0; font-size: 0.76rem; color: var(--text-muted); }
+    .ux-legend span { display: inline-block; width: 12px; height: 12px; border-radius: 3px; margin-right: 6px; vertical-align: -1px; }
+    .ux-side .btn { width: 100%; }
+    .ux-fs { display: inline-flex; gap: 4px; }
+    .ux-fs .btn { min-width: 36px; padding: 0 8px; }
+    .ux-side-tgl { display: none; }
+    .ux-done { max-width: 520px; margin: 60px auto; text-align: center; background: var(--surface); border-radius: 18px; padding: 32px 24px; border: 1px solid var(--border); }
+    .ux-done .ux-icon { font-size: 3rem; }
+    .ux-done h2 { margin: 8px 0; }
+    .ux-done p { color: var(--text-muted); margin-bottom: 18px; }
+    .lang-ar .ux-q, .lang-ar .ux-teks, .lang-ar .ux-jodoh td, .lang-ar .ux-kanan, .lang-ar .ux-isian, .lang-ar .ux-essay {
+      font-family: "Noto Naskh Arabic", "Traditional Arabic", serif; font-size: 1.3em; line-height: 1.9;
+    }
+    .lang-ar .ux-q, .lang-ar .ux-opts, .lang-ar .ux-jodoh, .lang-ar .ux-kanan, .lang-ar .ux-perintah { direction: rtl; text-align: right; }
+    .ux-perintah { font-style: italic; color: var(--primary-text); font-weight: 600; font-size: 0.9em; margin-bottom: 4px; }
+    .lang-ar .ux-perintah { font-style: normal; font-family: "Noto Naskh Arabic", serif; font-size: 1.1em; }
+    .us-modal-bg { position: fixed; inset: 0; z-index: 50; background: rgba(15, 23, 42, 0.55); display: grid; place-items: center; padding: 16px; }
+    .us-modal { background: var(--surface); color: var(--text); border-radius: 16px; padding: 22px; width: min(440px, 100%); box-shadow: 0 20px 50px rgba(0, 0, 0, 0.3); }
+    .us-modal h3 { margin-bottom: 8px; }
+    .us-modal p { color: var(--text-muted); font-size: 0.9rem; margin-bottom: 12px; }
+    .us-modal .us-act { display: flex; gap: 8px; justify-content: flex-end; margin-top: 16px; flex-wrap: wrap; }
+    .us-token { width: 100%; font-size: 1.6rem; letter-spacing: 6px; text-align: center; text-transform: uppercase; padding: 10px; border: 2px solid var(--border); border-radius: 12px; font-weight: 800; background: var(--surface); color: var(--text); }
+    .us-token:focus { outline: none; border-color: var(--primary); }
+    .us-rekap { display: grid; grid-template-columns: repeat(3, 1fr); gap: 8px; text-align: center; margin: 8px 0; }
+    .us-rekap div { background: var(--surface-soft); border-radius: 10px; padding: 10px 4px; font-size: 0.76rem; color: var(--text-muted); }
+    .us-rekap b { display: block; font-size: 1.4rem; color: var(--text); }
+    .us-toast { position: fixed; left: 50%; top: 70px; transform: translateX(-50%); z-index: 60; background: #0f172a; color: #fff; padding: 10px 16px; border-radius: 10px; font-size: 0.88rem; box-shadow: 0 10px 30px rgba(0,0,0,.3); }
+    @media (max-width: 860px) {
+      .ux-body { grid-template-columns: 1fr; }
+      .ux-side { display: none; position: fixed; inset: auto 0 0 0; top: auto; z-index: 30; border-radius: 16px 16px 0 0; max-height: 75dvh; overflow: auto; }
+      .ux-side.buka { display: block; }
+      .ux-side-tgl { display: inline-flex; }
+      .ux-nav .btn { min-width: 0; flex: 1; }
+      .ux-nav .ux-ragu { padding: 0 10px; }
+      .ux-main { padding: 14px; }
+    }
+  </style>
+</head>
+<body class="us">
+  <div id="app"><div class="us-empty" style="margin:40px">Memuat...</div></div>
+
+  <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
+  <script src="/supabase-config.js"></script>
+  <script src="/supabase-client.js"></script>
+  <script src="/assets/bahasa.js?v=1"></script>
+  <script src="/assets/editor.js?v=1"></script>
+  <script>
+    (() => {
+      if (localStorage.getItem("cbt_theme") === "dark") document.body.classList.add("dark");
+      const app = document.getElementById("app");
+      const db = window.CBT_AUTH?.db;
+      const KEY = "cbt_siswa";
+      let SES = null;
+      try { SES = JSON.parse(localStorage.getItem(KEY) || "null"); } catch (_) {}
+      if (!SES?.token || !db) return location.replace("/#siswa");
+
+      const esc = (s) => String(s ?? "").replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" })[c]);
+      const clean = (h) => window.CBT_EDITOR.sanitize(h || "");
+      const HURUF = "ABCDEFGHIJ";
+      const jamWIB = (iso) => new Date(iso).toLocaleTimeString("id-ID", { hour: "2-digit", minute: "2-digit", timeZone: "Asia/Jakarta" }).replace(".", ":");
+      let selisih = 0; // jam server - jam perangkat (ms)
+      const kini = () => Date.now() + selisih;
+      const setServer = (iso) => { if (iso) selisih = new Date(iso).getTime() - Date.now(); };
+
+      function toast(msg, ms = 3500) {
+        const t = document.createElement("div");
+        t.className = "us-toast";
+        t.textContent = msg;
+        document.body.appendChild(t);
+        setTimeout(() => t.remove(), ms);
+      }
+
+      function keluar(pesan) {
+        localStorage.removeItem(KEY);
+        if (pesan) sessionStorage.setItem("cbt_siswa_pesan", pesan);
+        location.replace("/#siswa");
+      }
+
+      async function rpc(fn, args) {
+        const { data, error } = await db.rpc(fn, { p_token: SES.token, ...args });
+        if (error) throw new Error("Tidak dapat terhubung ke server. Periksa koneksi lalu coba lagi.");
+        if (data && data.ok === false && data.relogin) {
+          keluar(data.pesan);
+          throw new Error(data.pesan);
+        }
+        return data;
+      }
+
+      function modal(html, onReady) {
+        const bg = document.createElement("div");
+        bg.className = "us-modal-bg";
+        bg.innerHTML = `<div class="us-modal">${html}</div>`;
+        document.body.appendChild(bg);
+        const close = () => bg.remove();
+        onReady?.(bg, close);
+        return close;
+      }
+
+      // ================= DAFTAR UJIAN =================
+      let D = null;
+      let tick = null;
+
+      function topBar(extra = "") {
+        const s = D?.sekolah || {};
+        return `<div class="us-top">
+          ${s.logo ? `<img src="${esc(s.logo)}" alt="" />` : ""}
+          <div class="us-grow"><div class="us-sek">${esc(s.nama || "A-CBT")}</div><div class="us-sub">Ujian Berbasis Komputer</div></div>
+          ${extra}
+        </div>`;
+      }
+
+      async function daftar() {
+        clearInterval(tick);
+        try {
+          D = await rpc("siswa_daftar_ujian", {});
+        } catch (e) {
+          app.innerHTML = `${topBar()}<div class="us-wrap"><div class="us-msg show">${esc(e.message)}</div><button class="btn btn-solid" onclick="location.reload()">Coba lagi</button></div>`;
+          return;
+        }
+        if (!D.ok) return keluar(D.pesan);
+        setServer(D.sekarang);
+        renderDaftar();
+        tick = setInterval(renderDaftar, 15000);
+        setTimeout(() => { if (!document.querySelector(".ux-bar")) daftar(); }, 60000);
+      }
+
+      function tombol(u) {
+        const t = kini();
+        if (!u.siap) return `<button class="btn btn-ghost" disabled>Soal belum siap</button>`;
+        if (u.status === "selesai") return `<button class="btn btn-ghost" disabled>✓ Sudah selesai</button>`;
+        if (u.status === "mengerjakan") return `<button class="btn btn-solid" data-mulai="${u.id}">▶ Lanjutkan</button>`;
+        if (!u.mulai) return `<button class="btn btn-ghost" disabled>Ruang/sesi belum diatur</button>`;
+        if (t < new Date(u.mulai).getTime()) return `<button class="btn btn-ghost" disabled>Mulai pukul ${jamWIB(u.mulai)}</button>`;
+        if (t >= new Date(u.akhir).getTime()) return `<button class="btn btn-ghost" disabled>Waktu sudah berakhir</button>`;
+        return `<button class="btn btn-solid" data-mulai="${u.id}">Mulai ujian</button>`;
+      }
+
+      function renderDaftar() {
+        if (document.querySelector(".ux-bar")) return;
+        const s = D.siswa;
+        const list = D.ujian || [];
+        app.innerHTML = `${topBar(`<button class="btn btn-ghost btn-sm" id="btnKeluar">Keluar</button>`)}
+          <div class="us-wrap">
+            <div class="us-hello">
+              <h1>Assalamu'alaikum, ${esc(s.nama)}</h1>
+              <p>NISN ${esc(s.nisn)} · Kelas ${esc(s.kelas || "-")} · ${new Date(kini()).toLocaleDateString("id-ID", { weekday: "long", day: "numeric", month: "long", year: "numeric", timeZone: "Asia/Jakarta" })}</p>
+            </div>
+            <div class="us-msg" id="msg"></div>
+            <div class="us-list">
+              ${list.length ? list.map((u) => `
+                <div class="us-card">
+                  <div class="us-grow">
+                    <h3>${esc(u.mapel)}</h3>
+                    <div class="us-meta">
+                      <span>${esc(u.jenis)}</span>
+                      <span>📝 ${u.jumlah} soal</span>
+                      <span>⏱ ${u.durasi} menit</span>
+                      <span>🕘 ${u.harian ? "Hari ini (sesuai arahan guru)" : u.mulai ? `${jamWIB(u.mulai)}–${jamWIB(u.akhir)}` : "-"}</span>
+                    </div>
+                  </div>
+                  <span class="us-badge ${u.status}">${{ belum: "Belum dikerjakan", mengerjakan: "Sedang dikerjakan", selesai: "Selesai" }[u.status] || u.status}</span>
+                  ${tombol(u)}
+                </div>`).join("") : `<div class="us-empty">Tidak ada ujian untuk Anda hari ini.</div>`}
+            </div>
+          </div>`;
+      }
+
+      app.addEventListener("click", async (e) => {
+        if (e.target.id === "btnKeluar") {
+          try { await db.rpc("siswa_logout", { p_token: SES.token }); } catch (_) {}
+          return keluar();
+        }
+        const id = e.target.closest("[data-mulai]")?.dataset.mulai;
+        if (!id) return;
+        const u = D.ujian.find((x) => String(x.id) === id);
+        if (u.pakai_token && u.status !== "mengerjakan") return mintaToken(u);
+        mulai(u, null, e.target);
+      });
+
+      function mintaToken(u, pesan = "") {
+        modal(`<h3>Token ujian</h3>
+          <p>${esc(u.mapel)} — masukkan token yang dibacakan pengawas.</p>
+          ${pesan ? `<div class="us-msg show">${esc(pesan)}</div>` : ""}
+          <input class="us-token" id="tok" maxlength="8" autocomplete="off" autocapitalize="characters" spellcheck="false" />
+          <div class="us-act"><button class="btn btn-ghost" data-x>Batal</button><button class="btn btn-solid" data-ok>Mulai</button></div>`,
+          (bg, close) => {
+            const inp = bg.querySelector("#tok");
+            setTimeout(() => inp.focus(), 50);
+            bg.querySelector("[data-x]").onclick = close;
+            const go = () => {
+              if (!inp.value.trim()) return inp.focus();
+              close();
+              mulai(u, inp.value);
+            };
+            bg.querySelector("[data-ok]").onclick = go;
+            inp.addEventListener("keydown", (ev) => ev.key === "Enter" && go());
+          });
+      }
+
+      async function mulai(u, kode, btn) {
+        if (btn) { btn.disabled = true; btn.textContent = "Membuka..."; }
+        let r;
+        try {
+          r = await rpc("siswa_mulai", { p_ujian_id: u.id, p_kode: kode });
+        } catch (e) {
+          renderDaftar();
+          const m = document.getElementById("msg");
+          if (m) { m.textContent = e.message; m.classList.add("show"); }
+          return;
+        }
+        if (!r.ok) {
+          renderDaftar();
+          if (/token/i.test(r.pesan) && u.pakai_token) return mintaToken(u, kode ? r.pesan : "");
+          const m = document.getElementById("msg");
+          m.textContent = r.pesan;
+          m.classList.add("show");
+          return;
+        }
+        clearInterval(tick);
+        ujian(r, u);
+      }
+
+      // ================= MENGERJAKAN =================
+      function ujian(R, info) {
+        setServer(R.sekarang);
+        const L = window.CBT_LANG.t(R.bahasa);
+        const ar = window.CBT_LANG.rtl(R.bahasa);
+        const SOAL = R.soal || [];
+        const QKEY = `cbt_jwb_${R.hasil_id}`;
+        const JW = {};          // soal_id -> {j, r}
+        Object.entries(R.jawaban || {}).forEach(([k, v]) => (JW[k] = { j: v.j, r: !!v.r }));
+        let antre = {};         // belum terkirim
+        try { antre = JSON.parse(localStorage.getItem(QKEY) || "{}"); } catch (_) {}
+        Object.entries(antre).forEach(([k, v]) => (JW[k] = { j: v.j, r: !!v.r }));
+        let idx = Math.min(Number(sessionStorage.getItem(`cbt_idx_${R.hasil_id}`) || 0), SOAL.length - 1);
+        let batas = new Date(R.batas).getTime();
+        let fs = Number(localStorage.getItem("cbt_fs") || 1);
+        let gambar = {};
+        let kirimJalan = false;
+        let tamat = false;
+        let peringatan5 = false;
+
+        const terisi = (j) => j != null && (typeof j === "string" ? j.trim() !== "" : Array.isArray(j) ? j.length > 0 : typeof j === "object" ? Object.keys(j).length > 0 : true);
+
+        app.innerHTML = `
+          <div class="ux-bar">
+            <div style="flex:1;min-width:0"><div class="ux-mapel">${esc(R.mapel)} <small style="opacity:.7;font-weight:600">· ${esc(R.jenis || "")}</small></div><div class="ux-nama">${esc(D.siswa.nama)} · ${esc(D.siswa.nisn)}</div></div>
+            <span class="ux-simpan" id="simpan">✓ Tersimpan</span>
+            <span class="ux-fs"><button class="btn btn-ghost btn-sm" data-fs="-1" title="Perkecil huruf">A−</button><button class="btn btn-ghost btn-sm" data-fs="1" title="Perbesar huruf">A+</button></span>
+            <button class="btn btn-ghost btn-sm ux-side-tgl" id="btnNomor">☰ Nomor</button>
+            <span class="ux-timer" id="timer">--:--</span>
+          </div>
+          <div class="ux-body ${ar ? "lang-ar" : ""}">
+            <div class="ux-main" id="main"></div>
+            <aside class="ux-side" id="side"></aside>
+          </div>
+          <div class="ux-nav">
+            <button class="btn btn-ghost" id="prev">◀ ${esc(L.sebelumnya)}</button>
+            <label class="ux-ragu"><input type="checkbox" id="ragu" /> ${esc(L.ragu)}</label>
+            <button class="btn btn-solid" id="next"></button>
+          </div>`;
+        const main = app.querySelector("#main");
+        const side = app.querySelector("#side");
+        const elSimpan = app.querySelector("#simpan");
+        const elTimer = app.querySelector("#timer");
+        const raguBox = app.querySelector("#ragu");
+        const setFs = () => { main.style.setProperty("--fs", `${fs}rem`); localStorage.setItem("cbt_fs", fs); };
+        setFs();
+
+        // ----- simpan jawaban -----
+        function catat(id, patch) {
+          const cur = JW[id] || { j: null, r: false };
+          JW[id] = { ...cur, ...patch };
+          antre[id] = { s: Number(id), j: JW[id].j, r: JW[id].r };
+          localStorage.setItem(QKEY, JSON.stringify(antre));
+          elSimpan.textContent = "Menyimpan...";
+          elSimpan.classList.remove("err");
+          renderSide();
+          clearTimeout(catat.t);
+          catat.t = setTimeout(kirim, 1200);
+        }
+
+        async function kirim() {
+          if (kirimJalan || tamat) return;
+          const ids = Object.keys(antre);
+          if (!ids.length) return true;
+          kirimJalan = true;
+          const paket = ids.map((k) => antre[k]);
+          try {
+            const r = await rpc("siswa_jawab", { p_hasil_id: R.hasil_id, p_data: paket });
+            if (r.ok) {
+              paket.forEach((p) => { if (antre[p.s] === p || JSON.stringify(antre[p.s]) === JSON.stringify(p)) delete antre[p.s]; });
+              localStorage.setItem(QKEY, JSON.stringify(antre));
+              if (r.batas) batas = new Date(r.batas).getTime();
+              setServer(r.sekarang);
+              elSimpan.textContent = Object.keys(antre).length ? "Menyimpan..." : "✓ Tersimpan";
+              elSimpan.classList.remove("err");
+              return !Object.keys(antre).length;
+            }
+            if (r.selesai) { tamat = true; localStorage.removeItem(QKEY); selesaiLayar(r.pesan); return false; }
+            elSimpan.textContent = "⚠ " + (r.pesan || "Gagal menyimpan");
+            elSimpan.classList.add("err");
+            return false;
+          } catch (e) {
+            elSimpan.textContent = "⚠ Belum terkirim";
+            elSimpan.classList.add("err");
+            return false;
+          } finally {
+            kirimJalan = false;
+          }
+        }
+        const loopKirim = setInterval(() => Object.keys(antre).length && kirim(), 5000);
+
+        // ----- timer -----
+        function fmt(ms) {
+          const s = Math.max(0, Math.floor(ms / 1000));
+          const h = Math.floor(s / 3600), m = Math.floor((s % 3600) / 60), d = s % 60;
+          return (h ? `${h}:` : "") + `${String(m).padStart(2, "0")}:${String(d).padStart(2, "0")}`;
+        }
+        const loopTimer = setInterval(() => {
+          const sisa = batas - kini();
+          elTimer.textContent = fmt(sisa);
+          elTimer.classList.toggle("hampir", sisa < 5 * 60000);
+          if (sisa < 5 * 60000 && !peringatan5 && sisa > 0) { peringatan5 = true; toast("Waktu tinggal 5 menit. Periksa kembali jawaban Anda."); }
+          if (sisa <= 0 && !tamat) waktuHabis();
+        }, 500);
+
+        async function waktuHabis() {
+          tamat = true;
+          clearInterval(loopTimer);
+          toast("Waktu habis. Jawaban sedang dikirim...", 6000);
+          tamatKirim("Waktu ujian sudah habis.");
+        }
+
+        async function tamatKirim(judul) {
+          for (let i = 0; i < 5 && Object.keys(antre).length; i++) {
+            tamat = false;
+            const ok = await kirim();
+            tamat = true;
+            if (ok) break;
+            await new Promise((res) => setTimeout(res, 2000));
+          }
+          try { await rpc("siswa_selesai", { p_hasil_id: R.hasil_id }); } catch (_) {}
+          if (!Object.keys(antre).length) localStorage.removeItem(QKEY);
+          selesaiLayar(judul);
+        }
+
+        function selesaiLayar(judul) {
+          tamat = true;
+          clearInterval(loopTimer);
+          clearInterval(loopKirim);
+          sessionStorage.removeItem(`cbt_idx_${R.hasil_id}`);
+          const sisa = Object.keys(antre).length;
+          app.innerHTML = `${topBar()}<div class="ux-done">
+            <div class="ux-icon">${sisa ? "⚠️" : "✅"}</div>
+            <h2>${esc(judul || "Ujian selesai")}</h2>
+            <p>${sisa ? `${sisa} jawaban terakhir belum terkirim karena koneksi terputus. Jangan tutup halaman ini; hubungi pengawas.` : "Jawaban Anda sudah tersimpan. Terima kasih."}</p>
+            ${sisa ? `<button class="btn btn-solid" id="ulangKirim">Kirim ulang</button>` : `<button class="btn btn-solid" id="balik">Kembali ke daftar ujian</button>`}
+          </div>`;
+          app.querySelector("#balik")?.addEventListener("click", daftar);
+          app.querySelector("#ulangKirim")?.addEventListener("click", () => ujianKirimUlang());
+        }
+
+        async function ujianKirimUlang() {
+          tamat = false;
+          const ok = await kirim();
+          tamat = true;
+          if (ok) { localStorage.removeItem(QKEY); selesaiLayar("Ujian selesai"); } else toast("Masih belum terkirim. Periksa koneksi lalu coba lagi.");
+        }
+
+        // ----- tampilan soal -----
+        function opsiUrut(s) {
+          const list = Array.isArray(s.opsi) ? s.opsi : [];
+          if (!Array.isArray(s.o)) return list;
+          return s.o.map((k) => list.find((x) => x.kode === k)).filter(Boolean);
+        }
+        function kananUrut(s) {
+          const list = s.opsi?.kanan || [];
+          if (!Array.isArray(s.o)) return list;
+          return s.o.map((k) => list.find((x) => x.kode === k)).filter(Boolean);
+        }
+        const teksPolos = (h) => { const d = document.createElement("div"); d.innerHTML = clean(h); return d.textContent.trim(); };
+
+        function jawabanHtml(s) {
+          const j = JW[s.id]?.j;
+          if (s.tipe === "pg" || s.tipe === "pg_kompleks") {
+            const multi = s.tipe === "pg_kompleks";
+            const pilih = multi ? (Array.isArray(j) ? j : []) : [j];
+            return `<div class="ux-opts">${opsiUrut(s).map((o, i) => `
+              <button type="button" class="ux-opt ${multi ? "kotak" : ""} ${pilih.includes(o.kode) ? "pilih" : ""}" data-op="${esc(o.kode)}">
+                <span class="ux-huruf">${HURUF[i]}</span><span class="ux-teks">${clean(o.teks)}</span>
+              </button>`).join("")}</div>`;
+          }
+          if (s.tipe === "benar_salah") {
+            const legacy = Array.isArray(s.opsi) && s.opsi.length;
+            if (!legacy) {
+              return `<div class="ux-bs">${[["B", L.benar], ["S", L.salah]].map(([k, t]) => `
+                <button type="button" class="ux-opt ${j === k ? "pilih" : ""}" data-bs="${k}"><span class="ux-huruf">${k === "B" ? "✓" : "✗"}</span>${esc(t)}</button>`).join("")}</div>`;
+            }
+            const v = j && typeof j === "object" ? j : {};
+            return `<table class="ux-jodoh">${s.opsi.map((o) => `<tr><td>${clean(o.teks)}</td><td style="width:220px">
+              <div class="ux-bs">${[["B", L.benar], ["S", L.salah]].map(([k, t]) => `<button type="button" class="ux-opt ${v[o.kode] === k ? "pilih" : ""}" style="min-width:90px;padding:8px" data-bsk="${esc(o.kode)}" data-bsv="${k}">${esc(t)}</button>`).join("")}</div>
+            </td></tr>`).join("")}</table>`;
+          }
+          if (s.tipe === "menjodohkan") {
+            const v = j && typeof j === "object" ? j : {};
+            const kanan = kananUrut(s);
+            return `<table class="ux-jodoh">${(s.opsi?.kiri || []).map((o, i) => `<tr>
+                <td style="width:36px"><b>${i + 1}.</b></td><td>${clean(o.teks)}</td>
+                <td style="width:42%"><select data-jd="${esc(o.kode)}"><option value="">— pilih —</option>${kanan.map((k, n) => `<option value="${esc(k.kode)}" ${v[o.kode] === k.kode ? "selected" : ""}>${HURUF[n]}. ${esc(teksPolos(k.teks).slice(0, 80))}</option>`).join("")}</select></td>
+              </tr>`).join("")}</table>
+              <div class="ux-kanan"><b>${esc(L.kanan)}:</b>${kanan.map((k, n) => `<div><b>${HURUF[n]}.</b><span class="ux-teks">${clean(k.teks)}</span></div>`).join("")}</div>`;
+          }
+          if (s.tipe === "isian") {
+            return `<input class="ux-isian" id="isian" maxlength="300" autocomplete="off" ${ar ? 'dir="rtl"' : ""} placeholder="${esc(L.jawabanmu)}..." value="${esc(typeof j === "string" ? j : "")}" />`;
+          }
+          return `<textarea class="ux-essay" id="essay" maxlength="10000" ${ar ? 'dir="rtl"' : ""} placeholder="${esc(L.jawabanmu)}...">${esc(typeof j === "string" ? j : "")}</textarea>`;
+        }
+
+        async function isiGambar(root) {
+          const imgs = [...root.querySelectorAll("img[data-soal]")];
+          if (!imgs.length) return;
+          const kurang = imgs.some((i) => !gambar[i.dataset.soal]);
+          if (kurang && (!isiGambar.t || Date.now() - isiGambar.t > 20000)) {
+            isiGambar.t = Date.now();
+            try {
+              const { data } = await db.functions.invoke("gambar-ujian", { body: { token: SES.token, hasil_id: R.hasil_id } });
+              if (data?.urls) gambar = { ...gambar, ...data.urls };
+            } catch (_) {}
+          }
+          imgs.forEach((i) => {
+            if (gambar[i.dataset.soal]) i.src = gambar[i.dataset.soal];
+            else i.alt = "[gambar belum termuat — klik nomor soal ini lagi]";
+          });
+        }
+
+        function render() {
+          const s = SOAL[idx];
+          sessionStorage.setItem(`cbt_idx_${R.hasil_id}`, idx);
+          main.innerHTML = `
+            <div class="ux-head"><span class="ux-no">${esc(L.soal)} ${idx + 1}</span><span class="ux-tipe">${esc(L.tipe[s.tipe] || s.tipe)} · ${idx + 1} / ${SOAL.length}</span></div>
+            <div class="ux-perintah">${esc(L.perintah[s.tipe] || "")}</div>
+            <div class="ux-q">${clean(s.pertanyaan)}</div>
+            ${jawabanHtml(s)}`;
+          raguBox.checked = !!JW[s.id]?.r;
+          app.querySelector("#prev").disabled = idx === 0;
+          const akhir = idx === SOAL.length - 1;
+          const nx = app.querySelector("#next");
+          nx.textContent = akhir ? `${L.selesai} ✓` : `${L.berikutnya} ▶`;
+          nx.className = `btn ${akhir ? "btn-danger" : "btn-solid"}`;
+          renderSide();
+          isiGambar(main);
+          main.scrollIntoView({ block: "start" });
+          window.scrollTo({ top: 0 });
+        }
+
+        function renderSide() {
+          const n = SOAL.filter((s) => terisi(JW[s.id]?.j)).length;
+          side.innerHTML = `<h4>Nomor soal · ${n}/${SOAL.length} dijawab</h4>
+            <div class="ux-grid">${SOAL.map((s, i) => {
+              const w = JW[s.id];
+              const cls = [w?.r ? "ragu" : terisi(w?.j) ? "isi" : "", i === idx ? "kini" : ""].join(" ");
+              return `<button type="button" class="${cls}" data-go="${i}">${i + 1}</button>`;
+            }).join("")}</div>
+            <div class="ux-legend">
+              <div><span style="background:var(--primary)"></span>Sudah dijawab</div>
+              <div><span style="background:#f59e0b"></span>Ragu-ragu</div>
+              <div><span style="background:var(--surface-soft);border:1px solid var(--border)"></span>Belum dijawab</div>
+            </div>
+            <button class="btn btn-danger" id="btnSelesai">${ar ? esc(L.selesai) : "Selesai ujian"}</button>`;
+        }
+
+        app.querySelector(".ux-body").addEventListener("click", (e) => {
+          const s = SOAL[idx];
+          const go = e.target.closest("[data-go]");
+          if (go) { idx = Number(go.dataset.go); side.classList.remove("buka"); return render(); }
+          if (e.target.closest("#btnSelesai")) return konfirmasi();
+          const op = e.target.closest("[data-op]");
+          if (op) {
+            if (s.tipe === "pg") catat(s.id, { j: op.dataset.op });
+            else {
+              const cur = Array.isArray(JW[s.id]?.j) ? [...JW[s.id].j] : [];
+              const k = op.dataset.op;
+              catat(s.id, { j: cur.includes(k) ? cur.filter((x) => x !== k) : [...cur, k].sort() });
+            }
+            main.querySelector(".ux-opts").outerHTML = jawabanHtml(s);
+            isiGambar(main);
+            return;
+          }
+          const bs = e.target.closest("[data-bs]");
+          if (bs) { catat(s.id, { j: bs.dataset.bs }); main.querySelector(".ux-bs").outerHTML = jawabanHtml(s); return; }
+          const bsk = e.target.closest("[data-bsk]");
+          if (bsk) {
+            const cur = JW[s.id]?.j && typeof JW[s.id].j === "object" ? { ...JW[s.id].j } : {};
+            cur[bsk.dataset.bsk] = bsk.dataset.bsv;
+            catat(s.id, { j: cur });
+            main.querySelector(".ux-jodoh").outerHTML = jawabanHtml(s);
+          }
+        });
+        main.addEventListener("change", (e) => {
+          const s = SOAL[idx];
+          const jd = e.target.dataset.jd;
+          if (jd == null) return;
+          const cur = JW[s.id]?.j && typeof JW[s.id].j === "object" ? { ...JW[s.id].j } : {};
+          if (e.target.value) cur[jd] = e.target.value; else delete cur[jd];
+          catat(s.id, { j: cur });
+        });
+        main.addEventListener("input", (e) => {
+          if (e.target.id !== "isian" && e.target.id !== "essay") return;
+          catat(SOAL[idx].id, { j: e.target.value });
+        });
+        raguBox.addEventListener("change", () => catat(SOAL[idx].id, { r: raguBox.checked }));
+        app.querySelector("#prev").onclick = () => { if (idx > 0) { idx--; render(); } };
+        app.querySelector("#next").onclick = () => { if (idx < SOAL.length - 1) { idx++; render(); } else konfirmasi(); };
+        app.querySelector("#btnNomor").onclick = () => side.classList.toggle("buka");
+        app.querySelectorAll("[data-fs]").forEach((b) => (b.onclick = () => { fs = Math.min(1.6, Math.max(0.85, fs + Number(b.dataset.fs) * 0.1)); setFs(); }));
+
+        function konfirmasi() {
+          const isi = SOAL.filter((s) => terisi(JW[s.id]?.j)).length;
+          const ragu = SOAL.filter((s) => JW[s.id]?.r).length;
+          const kosong = SOAL.length - isi;
+          modal(`<h3>Selesaikan ujian?</h3>
+            <div class="us-rekap"><div><b>${isi}</b>dijawab</div><div><b>${kosong}</b>belum dijawab</div><div><b>${ragu}</b>ragu-ragu</div></div>
+            <p>${kosong || ragu ? "Masih ada soal yang belum dijawab atau ragu-ragu. " : ""}Setelah selesai, jawaban <b>tidak bisa diubah lagi</b>.</p>
+            <label style="display:flex;gap:8px;align-items:center;font-size:.9rem"><input type="checkbox" id="yakin" /> Saya yakin ingin menyelesaikan ujian</label>
+            <div class="us-act"><button class="btn btn-ghost" data-x>Periksa lagi</button><button class="btn btn-danger" data-ok disabled>Selesai</button></div>`,
+            (bg, close) => {
+              const ok = bg.querySelector("[data-ok]");
+              bg.querySelector("#yakin").onchange = (ev) => (ok.disabled = !ev.target.checked);
+              bg.querySelector("[data-x]").onclick = close;
+              ok.onclick = async () => {
+                ok.disabled = true;
+                ok.textContent = "Mengirim...";
+                close();
+                tamat = true;
+                clearInterval(loopTimer);
+                await tamatKirim("Ujian selesai");
+              };
+            });
+        }
+
+        render();
+        if (Object.keys(antre).length) kirim();
+      }
+
+      daftar();
+    })();
+  </script>
+</body>
+</html>

@@ -37,7 +37,6 @@
     "Ulangan / Ujian / Bank Soal": "/banksoal.html",
     "Ulangan / Ujian / Jadwal": "/jadwal.html",
     "Ulangan / Ujian / Token": "/token.html",
-    "Ulangan / Ujian / Cetak": "/cetak.html",
     "Ulangan / Ujian / Status Siswa": "/statussiswa.html",
     "Ulangan / Ujian / Hasil Ujian": "/hasilujian.html",
     "Ulangan / Ujian / Analisis Soal": "/analisis-soal.html",

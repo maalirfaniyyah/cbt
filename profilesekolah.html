@@ -1,0 +1,149 @@
+<!DOCTYPE html>
+<html lang="id">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
+  <meta name="theme-color" content="#0f766e" id="themeColorMeta" />
+  <title>Profile Sekolah — CBT MA Al-Irfaniyyah</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:wght@400;500;600;700;800&display=swap" rel="stylesheet" />
+  <link rel="stylesheet" href="/assets/app.css?v=14" />
+</head>
+<body data-roles="operator" data-page-title="Profile Sekolah">
+  <main class="content">
+    <section class="page-card">
+      <div class="page-card-head">
+        <div>
+          <h2>Profile Sekolah</h2>
+          <p>Identitas madrasah untuk kop kartu peserta, daftar hadir, berita acara, dan dokumen cetak lainnya.</p>
+        </div>
+        <div class="toolbar">
+          <button type="button" class="btn btn-ghost" id="reloadBtn" title="Muat ulang">↻</button>
+          <button type="button" class="btn btn-solid" id="saveBtn" disabled>💾 Simpan</button>
+        </div>
+      </div>
+      <div id="page" class="ps-page"><div class="table-state">Memuat data...</div></div>
+    </section>
+  </main>
+
+  <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
+  <script src="/supabase-config.js"></script>
+  <script src="/supabase-client.js"></script>
+  <script src="/layout.js?v=8"></script>
+  <script src="/assets/crud.js?v=7"></script>
+  <script src="/assets/kop.js?v=1"></script>
+  <script>
+    (() => {
+      if (!window.CBT_LAYOUT?.pageAllowed) return;
+      const db = CBT_AUTH.db;
+      const { toast, esc, friendlyError } = CBT_CRUD;
+      const page = document.getElementById("page");
+      const saveBtn = document.getElementById("saveBtn");
+      let S = null;
+
+      const FIELDS = [
+        ["kop_atas", "Baris atas kop", "Misalnya: YAYASAN PENDIDIKAN ISLAM AL-IRFANIYYAH (boleh kosong)"],
+        ["nama", "Nama madrasah *", "MA Al-Irfaniyyah"],
+        ["nsm", "NSM", ""],
+        ["npsn", "NPSN", ""],
+        ["alamat", "Alamat lengkap", "Jl. ..., Kec. ..., Kab. Sukabumi"],
+        ["kota", "Kota/kabupaten (tempat tanda tangan)", "Sukabumi"],
+        ["telepon", "Telepon", ""],
+        ["email", "Email", ""],
+        ["website", "Website", "alirfaniyyah.sch.id"],
+        ["kepala_nama", "Nama kepala madrasah", "lengkap dengan gelar"],
+        ["kepala_nip", "NIP kepala madrasah", "kosongkan bila tidak ada"]
+      ];
+
+      async function load() {
+        page.innerHTML = `<div class="table-state">Memuat data...</div>`;
+        try {
+          S = await CBT_KOP.load(db);
+          render();
+        } catch (err) {
+          page.innerHTML = `<div class="table-state">${esc(err.message)}</div>`;
+        }
+      }
+
+      const logoBox = (key, label) => `
+        <div class="ps-logo">
+          <div class="ps-logo-img">${S[key] ? `<img src="${S[key]}" alt="${label}" />` : `<span>belum ada</span>`}</div>
+          <div>
+            <b>${label}</b>
+            <div class="ps-logo-btn">
+              <label class="btn btn-sm btn-ghost">📁 Pilih gambar<input type="file" accept="image/png,image/jpeg,image/webp" data-logo="${key}" hidden /></label>
+              ${S[key] ? `<button type="button" class="btn btn-sm btn-ghost" data-hapus="${key}">Hapus</button>` : ""}
+            </div>
+            <small>PNG transparan paling bagus. Otomatis dikecilkan.</small>
+          </div>
+        </div>`;
+
+      function render() {
+        page.innerHTML = `
+          <div class="ps-grid">
+            <form class="ps-form" novalidate>
+              ${FIELDS.map(([k, l, ph]) => `<div class="field ${["kop_atas", "nama", "alamat"].includes(k) ? "ps-full" : ""}">
+                <label for="s_${k}">${esc(l)}</label>
+                <input class="field-input" id="s_${k}" data-k="${k}" value="${esc(S[k] ?? "")}" placeholder="${esc(ph)}" autocomplete="off" />
+              </div>`).join("")}
+              <div class="ps-full ps-logos">${logoBox("logo", "Logo kiri (madrasah)")}${logoBox("logo_kanan", "Logo kanan (opsional, mis. Kemenag)")}</div>
+            </form>
+            <div class="ps-preview">
+              <h4>Pratinjau kop</h4>
+              <div class="cetak-sheet ps-sheet" id="prev">${CBT_KOP.html(S)}</div>
+              <h4>Kop kecil (kartu peserta)</h4>
+              <div class="cetak-sheet ps-sheet ps-sheet-kecil" id="prev2">${CBT_KOP.html(S, { kecil: true })}</div>
+            </div>
+          </div>`;
+      }
+
+      const ubah = () => {
+        saveBtn.disabled = false;
+        page.querySelector("#prev").innerHTML = CBT_KOP.html(S);
+        page.querySelector("#prev2").innerHTML = CBT_KOP.html(S, { kecil: true });
+      };
+
+      page.addEventListener("input", (e) => {
+        const k = e.target.dataset.k;
+        if (!k) return;
+        S[k] = e.target.value;
+        ubah();
+      });
+      page.addEventListener("change", async (e) => {
+        const key = e.target.dataset.logo;
+        if (!key || !e.target.files[0]) return;
+        try {
+          S[key] = await CBT_KOP.kecilkanLogo(e.target.files[0]);
+          render();
+          saveBtn.disabled = false;
+        } catch (err) {
+          toast(err.message, true);
+        }
+      });
+      page.addEventListener("click", (e) => {
+        const key = e.target.closest("[data-hapus]")?.dataset.hapus;
+        if (!key) return;
+        S[key] = null;
+        render();
+        saveBtn.disabled = false;
+      });
+
+      saveBtn.onclick = async () => {
+        if (!String(S.nama || "").trim()) return toast("Nama madrasah wajib diisi.", true);
+        const payload = { id: 1, diubah: new Date().toISOString(), logo: S.logo || null, logo_kanan: S.logo_kanan || null };
+        FIELDS.forEach(([k]) => (payload[k] = String(S[k] ?? "").trim() || (k === "nama" ? "" : null)));
+        saveBtn.disabled = true;
+        const { error } = await db.from("sekolah").upsert(payload, { onConflict: "id" });
+        if (error) {
+          saveBtn.disabled = false;
+          return toast(friendlyError(error, "profil sekolah"), true);
+        }
+        toast("Profile sekolah disimpan.");
+      };
+      document.getElementById("reloadBtn").onclick = load;
+      load();
+    })();
+  </script>
+</body>
+</html>

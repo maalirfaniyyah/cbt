@@ -1,0 +1,313 @@
+<!DOCTYPE html>
+<html lang="id">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
+  <meta name="theme-color" content="#0f766e" id="themeColorMeta" />
+  <title>Cetak — CBT MA Al-Irfaniyyah</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:wght@400;500;600;700;800&display=swap" rel="stylesheet" />
+  <link rel="stylesheet" href="/assets/app.css?v=14" />
+</head>
+<body data-roles="operator" data-page-title="Cetak">
+  <main class="content">
+    <section class="page-card">
+      <div class="page-card-head">
+        <div>
+          <h2>Cetak Dokumen Ujian</h2>
+          <p id="subtitle">Memuat...</p>
+        </div>
+        <div class="toolbar">
+          <button type="button" class="btn btn-ghost" id="reloadBtn" title="Muat ulang">↻</button>
+          <button type="button" class="btn btn-solid" id="printBtn" disabled>🖨️ Cetak</button>
+        </div>
+      </div>
+      <div class="rs-tabs" role="tablist" id="tabs">
+        <button type="button" data-doc="kartu" class="on">🪪 Kartu peserta</button>
+        <button type="button" data-doc="hadir">✍️ Daftar hadir</button>
+        <button type="button" data-doc="berita">📄 Berita acara</button>
+        <button type="button" data-doc="meja">🏷️ Label meja</button>
+        <button type="button" data-doc="pintu">🚪 Daftar di pintu</button>
+      </div>
+      <div class="ct-ctrl" id="ctrl"></div>
+      <div class="ct-info" id="info"></div>
+      <div class="ct-preview" id="preview"><div class="table-state">Memuat data...</div></div>
+    </section>
+  </main>
+  <div id="printRoot"></div>
+
+  <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
+  <script src="/supabase-config.js"></script>
+  <script src="/supabase-client.js"></script>
+  <script src="/layout.js?v=8"></script>
+  <script src="/assets/crud.js?v=7"></script>
+  <script src="/assets/peserta.js?v=2"></script>
+  <script src="/assets/ujian.js?v=1"></script>
+  <script src="/assets/kop.js?v=1"></script>
+  <script>
+    (() => {
+      if (!window.CBT_LAYOUT?.pageAllowed) return;
+      const db = CBT_AUTH.db;
+      const { toast, esc } = CBT_CRUD;
+      const U = CBT_UJIAN;
+      const $ = (id) => document.getElementById(id);
+      let D = null;
+      let doc = "kartu";
+      const F = { kelas: "", ruang: "", sesi: "", jenis: "", tanggal: "", jadwal: "", password: true, ttd: U.today(), foto: false };
+
+      const by = (list) => new Map(list.map((x) => [x.id, x]));
+      const tglPanjang = (s) => U.fmtTgl(s);
+      const tglTtd = (s) => new Date(`${s}T00:00:00`).toLocaleDateString("id-ID", { day: "numeric", month: "long", year: "numeric" });
+      const jamSesi = (s) => `${String(s.jam_mulai).slice(0, 5)}–${String(s.jam_selesai).slice(0, 5)}`;
+
+      async function load() {
+        $("preview").innerHTML = `<div class="table-state">Memuat data...</div>`;
+        try {
+          const base = await CBT_PESERTA.loadAll(db);
+          const [sek, jenis, ujian, pw, guru, pass] = await Promise.all([
+            CBT_KOP.load(db),
+            db.from("jenis_ujian").select("*").order("kode"),
+            db.from("ujian").select("*, bank_soal(kode, nama, mapel(nama))").eq("periode_id", base.periode.id).eq("aktif", true).order("tanggal").order("jam_ke").order("id"),
+            CBT_PESERTA.fetchAll(() => db.from("pengawas_ruang").select("*").eq("periode_id", base.periode.id)),
+            db.from("guru").select("id, nama, nip"),
+            CBT_PESERTA.fetchAll(() => db.from("siswa").select("id, password_ujian").eq("aktif", true))
+          ]);
+          D = { ...base, sekolah: sek, jenis: U.must(jenis, "jenis ujian"), ujian: U.must(ujian, "jadwal"), pengawas: pw, guru: by(U.must(guru, "guru")) };
+          D.pass = new Map(pass.map((p) => [p.id, p.password_ujian]));
+          D.R = by(D.ruang);
+          D.S = by(D.sesi);
+          D.K = by(D.kelas);
+          D.J = by(D.jenis);
+          // peserta lengkap: siswa + ruang + sesi + kursi, urut ruang → sesi → kursi
+          D.list = D.siswa.filter((s) => D.peserta.has(s.id)).map((s) => {
+            const p = D.peserta.get(s.id);
+            return { s, kelas: D.K.get(s.kelas_id), ruang: D.R.get(p.ruang_id), sesi: D.S.get(p.sesi_id), urut: p.urut };
+          }).sort((a, b) => (a.ruang?.kode || "").localeCompare(b.ruang?.kode || "", "id", { numeric: true }) || String(a.sesi?.jam_mulai).localeCompare(String(b.sesi?.jam_mulai)) || (a.urut ?? 1e9) - (b.urut ?? 1e9) || a.s.nama.localeCompare(b.s.nama));
+          const { list, bawaan } = U.daftarTanggal(D.ujian);
+          D.tanggalList = list;
+          if (!F.tanggal || !list.includes(F.tanggal)) F.tanggal = bawaan || "";
+          if (!F.jenis && D.ujian.length) F.jenis = String(D.ujian.find((u) => u.tanggal >= U.today())?.jenis_ujian_id || D.ujian[0].jenis_ujian_id);
+          $("subtitle").textContent = `Semester aktif ${U.semLabel(D.periode)}. Pilih dokumen, atur pilihan, periksa pratinjau, lalu klik Cetak (kertas A4).`;
+          renderCtrl();
+          renderDoc();
+        } catch (err) {
+          $("preview").innerHTML = `<div class="table-state">${esc(err.message)}</div>`;
+          $("subtitle").textContent = "";
+        }
+      }
+
+      // ---------- Pilihan per dokumen ----------
+      const sel = (key, label, opts, semua) => `<label class="ct-f"><span>${label}</span><select class="field-input" data-f="${key}">
+        ${semua ? `<option value="">${semua}</option>` : ""}${opts.map(([v, t]) => `<option value="${v}" ${String(v) === String(F[key]) ? "selected" : ""}>${esc(t)}</option>`).join("")}</select></label>`;
+      const fRuang = () => sel("ruang", "Ruang", D.ruang.map((r) => [r.id, r.nama]), "Semua ruang");
+      const fSesi = () => sel("sesi", "Sesi", D.sesi.map((s) => [s.id, `${s.nama} (${jamSesi(s)})`]), "Semua sesi");
+      const fJenis = () => sel("jenis", "Judul ujian", D.jenis.map((j) => [j.id, `${j.kode} — ${j.nama}`]), "(tanpa nama ujian)");
+
+      function renderCtrl() {
+        const jadwalHari = D.ujian.filter((u) => u.tanggal === F.tanggal);
+        if (F.jadwal && !jadwalHari.some((u) => String(u.id) === String(F.jadwal))) F.jadwal = "";
+        const fTgl = sel("tanggal", "Tanggal ujian", D.tanggalList.map((d) => [d, tglPanjang(d)]), D.tanggalList.length ? "" : "Belum ada jadwal");
+        const fJadwal = sel("jadwal", "Mapel", jadwalHari.map((u) => [u.id, `${u.bank_soal?.mapel?.nama || u.bank_soal?.kode || "?"}${u.jam_ke ? ` (jam ke-${u.jam_ke})` : ""}`]), "Semua mapel hari itu");
+        const c = {
+          kartu: [fJenis(), sel("kelas", "Kelas", D.kelas.map((k) => [k.id, k.nama]), "Semua kelas"), fRuang(),
+            `<label class="ct-f"><span>Tanggal tanda tangan</span><input class="field-input" type="date" data-f="ttd" value="${F.ttd}" /></label>`,
+            `<label class="rs-cek ct-cek"><input type="checkbox" data-f="password" ${F.password ? "checked" : ""} /> Tampilkan password ujian</label>`],
+          hadir: [fTgl, fJadwal, fRuang(), fSesi()],
+          berita: [fTgl, fJadwal, fRuang(), fSesi()],
+          meja: [fJenis(), fRuang(), fSesi()],
+          pintu: [fJenis(), fRuang(), fSesi()]
+        }[doc];
+        $("ctrl").innerHTML = c.join("");
+      }
+
+      $("ctrl").addEventListener("change", (e) => {
+        const k = e.target.dataset.f;
+        if (!k) return;
+        F[k] = e.target.type === "checkbox" ? e.target.checked : e.target.value;
+        if (k === "tanggal") F.jadwal = "";
+        renderCtrl();
+        renderDoc();
+      });
+      $("tabs").addEventListener("click", (e) => {
+        const b = e.target.closest("[data-doc]");
+        if (!b || !D) return;
+        doc = b.dataset.doc;
+        $("tabs").querySelectorAll("button").forEach((x) => x.classList.toggle("on", x === b));
+        renderCtrl();
+        renderDoc();
+      });
+
+      // ---------- Bagian umum ----------
+      const kop = () => CBT_KOP.html(D.sekolah);
+      const judulUjian = (jenisId) => {
+        const j = D.J.get(Number(jenisId));
+        return `${j ? esc(j.nama.toUpperCase()) + "<br>" : ""}TAHUN PELAJARAN ${esc(D.periode.tahun)} · SEMESTER ${D.periode.semester === 1 ? "GANJIL" : "GENAP"}`;
+      };
+      const ttdKepala = (tgl) => `<div class="ttd">${esc(D.sekolah.kota || "")}${D.sekolah.kota ? ", " : ""}${esc(tglTtd(tgl))}<br>Kepala Madrasah,
+        <div class="ttd-ruang"></div><b>${esc(D.sekolah.kepala_nama || "...............................")}</b>${D.sekolah.kepala_nip ? `<br>NIP. ${esc(D.sekolah.kepala_nip)}` : ""}</div>`;
+      const filterRS = (x) => (!F.ruang || String(x.ruang?.id) === String(F.ruang)) && (!F.sesi || String(x.sesi?.id) === String(F.sesi));
+      const potong = (arr, n) => Array.from({ length: Math.ceil(arr.length / n) }, (_, i) => arr.slice(i * n, i * n + n));
+      const pengawasDi = (tgl, r, s) => {
+        const p = D.pengawas.find((x) => x.tanggal === tgl && x.ruang_id === r && x.sesi_id === s);
+        return p ? D.guru.get(p.guru_id) : null;
+      };
+      // waktu ujian u untuk sesi s (jam sesi + alokasi)
+      const waktu = (u, s) => {
+        const A = U.hitungAlokasi(D.ujian.filter((x) => x.tanggal === u.tanggal));
+        const w = A.perJadwal.get(u.id) || { mulai: 0, selesai: u.durasi_menit };
+        const m0 = U.menit(s.jam_mulai);
+        return [U.jam(m0 + w.mulai), U.jam(m0 + w.selesai)];
+      };
+      // kelompok (jadwal × ruang × sesi) yang punya peserta, untuk daftar hadir & berita acara
+      function kelompokUjian() {
+        const jadwal = D.ujian.filter((u) => u.tanggal === F.tanggal && (!F.jadwal || String(u.id) === String(F.jadwal)));
+        const out = [];
+        jadwal.forEach((u) => D.ruang.forEach((r) => D.sesi.forEach((s) => {
+          if (F.ruang && String(r.id) !== String(F.ruang)) return;
+          if (F.sesi && String(s.id) !== String(F.sesi)) return;
+          const isi = D.list.filter((x) => x.ruang?.id === r.id && x.sesi?.id === s.id && u.kelas_ids.includes(x.s.kelas_id));
+          if (isi.length) out.push({ u, r, s, isi });
+        })));
+        return out;
+      }
+
+      // ---------- Dokumen ----------
+      function kartu() {
+        const list = D.list.filter((x) => (!F.kelas || String(x.s.kelas_id) === String(F.kelas)) && filterRS(x));
+        const card = (x) => `<div class="kartu">
+            ${CBT_KOP.html(D.sekolah, { kecil: true })}
+            <div class="kartu-judul">KARTU PESERTA<br><small>${judulUjian(F.jenis)}</small></div>
+            <div class="kartu-body"><table class="kartu-tab">
+              <tr><td>No. Peserta</td><td>:</td><td><b class="mono">${esc(x.s.nisn || "— (NISN kosong)")}</b></td></tr>
+              <tr><td>Nama</td><td>:</td><td><b>${esc(x.s.nama)}</b></td></tr>
+              <tr><td>Kelas</td><td>:</td><td>${esc(x.kelas?.nama || "-")}</td></tr>
+              <tr><td>Ruang</td><td>:</td><td>${esc(x.ruang?.nama || "-")}</td></tr>
+              <tr><td>Sesi</td><td>:</td><td>${esc(x.sesi?.nama || "-")} (${x.sesi ? jamSesi(x.sesi) : "-"})</td></tr>
+              <tr><td>No. Kursi</td><td>:</td><td>${x.urut ?? "-"}</td></tr>
+              ${F.password ? `<tr><td>Password</td><td>:</td><td><b class="mono">${esc(D.pass.get(x.s.id) || "-")}</b></td></tr>` : ""}
+            </table>
+            ${ttdKepala(F.ttd)}</div>
+          </div>`;
+        return { n: list.length, satuan: "kartu", pages: potong(list, 8).map((p) => `<div class="cetak-sheet"><div class="kartu-grid">${p.map(card).join("")}</div></div>`) };
+      }
+
+      function infoUjian(k) {
+        const [m, s] = waktu(k.u, k.s);
+        const j = D.J.get(k.u.jenis_ujian_id);
+        return `<table class="info-tab">
+          <tr><td>Ujian</td><td>: ${esc(j?.nama || "-")}</td><td>Ruang</td><td>: ${esc(k.r.nama)}</td></tr>
+          <tr><td>Mata pelajaran</td><td>: <b>${esc(k.u.bank_soal?.mapel?.nama || k.u.bank_soal?.kode || "-")}</b></td><td>Sesi</td><td>: ${esc(k.s.nama)}</td></tr>
+          <tr><td>Hari, tanggal</td><td>: ${esc(tglPanjang(k.u.tanggal))}</td><td>Waktu</td><td>: ${m} – ${s}</td></tr>
+        </table>`;
+      }
+
+      function hadir() {
+        const g = kelompokUjian();
+        return { n: g.length, satuan: "lembar (mapel × ruang × sesi)", pages: g.map((k) => {
+          const pg = pengawasDi(k.u.tanggal, k.r.id, k.s.id);
+          return `<div class="cetak-sheet">${kop()}
+            <div class="doc-judul">DAFTAR HADIR PESERTA</div>
+            ${infoUjian(k)}
+            <table class="doc-tab hadir-tab">
+              <thead><tr><th>Kursi</th><th>No. Peserta</th><th>Nama Peserta</th><th>Kelas</th><th colspan="2">Tanda Tangan</th><th>Ket.</th></tr></thead>
+              <tbody>${k.isi.map((x, i) => `<tr><td class="c">${x.urut ?? i + 1}</td><td class="mono">${esc(x.s.nisn || "-")}</td><td>${esc(x.s.nama)}</td><td class="c">${esc(x.kelas?.nama || "")}</td>
+                <td class="ttd-cell">${i % 2 === 0 ? `${i + 1}.` : ""}</td><td class="ttd-cell">${i % 2 === 1 ? `${i + 1}.` : ""}</td><td></td></tr>`).join("")}</tbody>
+            </table>
+            <div class="doc-foot">
+              <div>Jumlah peserta: <b>${k.isi.length}</b><br>Hadir: ........ orang<br>Tidak hadir: ........ orang</div>
+              <div class="ttd">Pengawas,<div class="ttd-ruang"></div><b>${esc(pg?.nama || "...............................")}</b>${pg?.nip ? `<br>NIP. ${esc(pg.nip)}` : ""}</div>
+            </div>
+          </div>`;
+        }) };
+      }
+
+      function berita() {
+        const g = kelompokUjian();
+        return { n: g.length, satuan: "lembar (mapel × ruang × sesi)", pages: g.map((k) => {
+          const pg = pengawasDi(k.u.tanggal, k.r.id, k.s.id);
+          const [m, s] = waktu(k.u, k.s);
+          const j = D.J.get(k.u.jenis_ujian_id);
+          const hari = new Date(`${k.u.tanggal}T00:00:00`).toLocaleDateString("id-ID", { weekday: "long" });
+          return `<div class="cetak-sheet">${kop()}
+            <div class="doc-judul">BERITA ACARA PELAKSANAAN<br>${esc((j?.nama || "UJIAN").toUpperCase())}</div>
+            <p class="ba-p">Pada hari ini <b>${esc(hari)}</b>, tanggal <b>${esc(tglTtd(k.u.tanggal))}</b>, telah diselenggarakan
+              ${esc(j?.nama || "ujian")} berbasis komputer (CBT) untuk mata pelajaran <b>${esc(k.u.bank_soal?.mapel?.nama || "-")}</b>
+              mulai pukul <b>${m}</b> sampai pukul <b>${s}</b>, dengan keterangan sebagai berikut:</p>
+            <table class="ba-tab">
+              <tr><td>1.</td><td>Ruang / Sesi</td><td>: ${esc(k.r.nama)} / ${esc(k.s.nama)}</td></tr>
+              <tr><td>2.</td><td>Jumlah peserta seharusnya</td><td>: <b>${k.isi.length}</b> orang</td></tr>
+              <tr><td>3.</td><td>Jumlah peserta hadir</td><td>: ........ orang</td></tr>
+              <tr><td>4.</td><td>Jumlah peserta tidak hadir</td><td>: ........ orang</td></tr>
+              <tr><td>5.</td><td>No. peserta yang tidak hadir</td><td>: ..........................................................................................</td></tr>
+              <tr><td></td><td></td><td>&nbsp; ..........................................................................................</td></tr>
+            </table>
+            <p class="ba-p"><b>Catatan selama pelaksanaan ujian:</b></p>
+            <div class="ba-garis"></div><div class="ba-garis"></div><div class="ba-garis"></div><div class="ba-garis"></div>
+            <p class="ba-p">Berita acara ini dibuat dengan sesungguhnya.</p>
+            <div class="doc-foot">
+              <div></div>
+              <div class="ttd">${esc(D.sekolah.kota || "")}${D.sekolah.kota ? ", " : ""}${esc(tglTtd(k.u.tanggal))}<br>Pengawas,<div class="ttd-ruang"></div><b>${esc(pg?.nama || "...............................")}</b>${pg?.nip ? `<br>NIP. ${esc(pg.nip)}` : ""}</div>
+            </div>
+          </div>`;
+        }) };
+      }
+
+      function meja() {
+        const list = D.list.filter(filterRS);
+        const j = D.J.get(Number(F.jenis));
+        const label = (x) => `<div class="meja">
+            <div class="meja-no">${x.urut ?? "-"}</div>
+            <div class="meja-isi"><b>${esc(x.s.nama)}</b><span class="mono">${esc(x.s.nisn || "NISN kosong")}</span>
+              <span>${esc(x.kelas?.nama || "")} · ${esc(x.ruang?.nama || "")} · ${esc(x.sesi?.nama || "")}</span>
+              ${j ? `<small>${esc(j.kode)} ${esc(D.periode.tahun)}</small>` : ""}</div>
+          </div>`;
+        return { n: list.length, satuan: "label", pages: potong(list, 24).map((p) => `<div class="cetak-sheet"><div class="meja-grid">${p.map(label).join("")}</div></div>`) };
+      }
+
+      function pintu() {
+        const g = [];
+        D.ruang.forEach((r) => D.sesi.forEach((s) => {
+          if (F.ruang && String(r.id) !== String(F.ruang)) return;
+          if (F.sesi && String(s.id) !== String(F.sesi)) return;
+          const isi = D.list.filter((x) => x.ruang?.id === r.id && x.sesi?.id === s.id);
+          if (isi.length) g.push({ r, s, isi });
+        }));
+        return { n: g.length, satuan: "lembar (ruang × sesi)", pages: g.map((k) => `<div class="cetak-sheet">${kop()}
+            <div class="doc-judul">DAFTAR PESERTA UJIAN<br><small>${judulUjian(F.jenis)}</small></div>
+            <div class="pintu-ruang">${esc(k.r.nama)}<small>${esc(k.s.nama)} · pukul ${jamSesi(k.s)} · ${k.isi.length} peserta</small></div>
+            <table class="doc-tab pintu-tab">
+              <thead><tr><th>Kursi</th><th>No. Peserta</th><th>Nama Peserta</th><th>Kelas</th></tr></thead>
+              <tbody>${k.isi.map((x, i) => `<tr><td class="c">${x.urut ?? i + 1}</td><td class="mono">${esc(x.s.nisn || "-")}</td><td>${esc(x.s.nama)}</td><td class="c">${esc(x.kelas?.nama || "")}</td></tr>`).join("")}</tbody>
+            </table>
+          </div>`) };
+      }
+
+      function renderDoc() {
+        if (!D) return;
+        const out = { kartu, hadir, berita, meja, pintu }[doc]();
+        const warn = [];
+        if (!D.sekolah.nama || !D.sekolah.kepala_nama) warn.push(`Lengkapi <a href="/profilesekolah.html">Profile Sekolah</a> (nama madrasah, kepala madrasah, logo) supaya kop dan tanda tangan terisi.`);
+        if (!D.peserta.size) warn.push(`Belum ada siswa yang diatur ruang/sesinya. Atur di <a href="/atur-ruang-sesi.html">Data Ujian → Atur Ruang/Sesi</a>.`);
+        if ((doc === "hadir" || doc === "berita") && !D.tanggalList.length) warn.push(`Belum ada jadwal ujian. Buat di <a href="/jadwal.html">Data Ujian → Jadwal</a>.`);
+        $("info").innerHTML = `${warn.map((w) => `<div class="info-box"><div>${w}</div></div>`).join("")}
+          <div class="chips"><span class="chip ${out.n ? "ok" : "err"}">${out.n} ${out.satuan}</span><span class="chip">${out.pages.length} halaman A4</span></div>`;
+        $("preview").innerHTML = out.pages.length ? out.pages.join("") : `<div class="table-state">Tidak ada data untuk dicetak dengan pilihan ini.</div>`;
+        $("printBtn").disabled = !out.pages.length;
+      }
+
+      $("printBtn").onclick = () => {
+        $("printRoot").innerHTML = $("preview").innerHTML;
+        document.body.classList.add("cetak-mode");
+        setTimeout(() => window.print(), 50);
+      };
+      window.addEventListener("afterprint", () => {
+        document.body.classList.remove("cetak-mode");
+        $("printRoot").innerHTML = "";
+      });
+      $("reloadBtn").onclick = load;
+      load();
+    })();
+  </script>
+</body>
+</html>

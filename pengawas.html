@@ -1,0 +1,275 @@
+<!DOCTYPE html>
+<html lang="id">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
+  <meta name="theme-color" content="#0f766e" id="themeColorMeta" />
+  <title>Pengawas — CBT MA Al-Irfaniyyah</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:wght@400;500;600;700;800&display=swap" rel="stylesheet" />
+  <link rel="stylesheet" href="/assets/app.css?v=13" />
+</head>
+<body data-roles="operator" data-page-title="Pengawas">
+  <main class="content">
+    <section class="page-card">
+      <div class="page-card-head">
+        <div>
+          <h2>Pengawas Ujian</h2>
+          <p id="subtitle">Memuat...</p>
+        </div>
+        <div class="toolbar">
+          <select class="field-input filter-select" id="fTgl" aria-label="Tanggal"></select>
+          <button type="button" class="btn btn-ghost" id="reloadBtn" title="Muat ulang">↻</button>
+          <button type="button" class="btn btn-ghost" id="autoBtn">✨ Bagi otomatis</button>
+          <button type="button" class="btn btn-ghost" id="xlsBtn">⬇️ Excel</button>
+          <button type="button" class="btn btn-solid" id="saveBtn" disabled>💾 Simpan</button>
+        </div>
+      </div>
+      <div id="page" class="al-page"><div class="table-state">Memuat data...</div></div>
+    </section>
+  </main>
+
+  <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
+  <script src="/supabase-config.js"></script>
+  <script src="/supabase-client.js"></script>
+  <script src="/layout.js?v=7"></script>
+  <script src="/assets/crud.js?v=7"></script>
+  <script src="/assets/peserta.js?v=2"></script>
+  <script src="/assets/ujian.js?v=1"></script>
+  <script>
+    (() => {
+      if (!window.CBT_LAYOUT?.pageAllowed) return;
+      const db = CBT_AUTH.db;
+      const { toast, esc, friendlyError, confirmDialog } = CBT_CRUD;
+      const U = CBT_UJIAN;
+      const $ = (id) => document.getElementById(id);
+      const page = $("page");
+      let D = null;
+      let tugas = []; // semua pengawas_ruang semester ini
+      let isi = new Map(); // "ruang|sesi" → guru_id (tanggal terpilih, belum disimpan)
+      let dirty = false;
+      const key = (r, s) => `${r}|${s}`;
+      const setDirty = (v) => {
+        dirty = v;
+        $("saveBtn").disabled = !v;
+      };
+
+      async function load() {
+        page.innerHTML = `<div class="table-state">Memuat data...</div>`;
+        try {
+          D = await U.loadDasar(db);
+          const [guru, peserta, siswa, pw] = await Promise.all([
+            db.from("guru").select("id, nama").eq("aktif", true).order("nama"),
+            CBT_PESERTA.fetchAll(() => db.from("peserta").select("siswa_id, ruang_id, sesi_id").eq("periode_id", D.periode.id)),
+            CBT_PESERTA.fetchAll(() => db.from("siswa").select("id, kelas_id").eq("aktif", true)),
+            CBT_PESERTA.fetchAll(() => db.from("pengawas_ruang").select("*").eq("periode_id", D.periode.id))
+          ]);
+          D.guru = U.must(guru, "guru");
+          D.peserta = peserta;
+          D.kelasSiswa = new Map(siswa.map((s) => [s.id, s.kelas_id]));
+          tugas = pw;
+          $("subtitle").textContent = `Semester aktif ${U.semLabel(D.periode)}. Satu guru mengawasi satu ruang di satu sesi per hari. ` +
+            `Hanya ruang/sesi yang berisi peserta ujian hari itu yang perlu pengawas.`;
+          const { list, bawaan } = U.daftarTanggal(D.ujian);
+          const pilih = list.includes($("fTgl").value) ? $("fTgl").value : bawaan;
+          $("fTgl").innerHTML = list.length
+            ? list.map((d) => `<option value="${d}" ${d === pilih ? "selected" : ""}>${esc(U.fmtTgl(d))}</option>`).join("")
+            : `<option value="">Belum ada jadwal</option>`;
+          pilihHari();
+        } catch (err) {
+          page.innerHTML = `<div class="table-state">${esc(err.message)}</div>`;
+          $("subtitle").textContent = "";
+        }
+      }
+
+      // jumlah peserta per ruang|sesi pada tanggal terpilih (kelasnya punya jadwal hari itu)
+      function slotHari() {
+        const t = $("fTgl").value;
+        const kelasUjian = new Set(D.ujian.filter((u) => u.tanggal === t).flatMap((u) => u.kelas_ids));
+        const n = new Map();
+        D.peserta.forEach((p) => {
+          if (!kelasUjian.has(D.kelasSiswa.get(p.siswa_id))) return;
+          const k = key(p.ruang_id, p.sesi_id);
+          n.set(k, (n.get(k) || 0) + 1);
+        });
+        return n;
+      }
+
+      function pilihHari() {
+        const t = $("fTgl").value;
+        isi = new Map(tugas.filter((x) => x.tanggal === t).map((x) => [key(x.ruang_id, x.sesi_id), x.guru_id]));
+        setDirty(false);
+        render();
+      }
+
+      // total tugas per guru di semester ini (tanggal terpilih pakai isian di layar)
+      function rekap() {
+        const t = $("fTgl").value;
+        const n = new Map();
+        tugas.filter((x) => x.tanggal !== t).forEach((x) => n.set(x.guru_id, (n.get(x.guru_id) || 0) + 1));
+        isi.forEach((g) => g && n.set(g, (n.get(g) || 0) + 1));
+        return n;
+      }
+
+      function render() {
+        if (!$("fTgl").value) {
+          page.innerHTML = `<div class="table-state">Belum ada jadwal ujian aktif. Buat dulu di Data Ujian → Jadwal.</div>`;
+          return;
+        }
+        if (!D.ruang.length || !D.sesi.length) {
+          page.innerHTML = `<div class="info-box"><div>Belum ada Ruang atau Sesi. Tambahkan dulu di menu Data Ujian.</div></div>`;
+          return;
+        }
+        const slot = slotHari();
+        const kosong = [...slot.keys()].filter((k) => !isi.get(k)).length;
+        const ganda = new Map(); // guru dobel di sesi yang sama
+        D.sesi.forEach((s) => {
+          const seen = new Map();
+          D.ruang.forEach((r) => {
+            const g = isi.get(key(r.id, s.id));
+            if (!g) return;
+            if (seen.has(g)) ganda.set(key(r.id, s.id), true), ganda.set(seen.get(g), true);
+            else seen.set(g, key(r.id, s.id));
+          });
+        });
+        const n = rekap();
+        const opsi = (val) => `<option value="">— Pilih pengawas —</option>` + D.guru.map((g) => `<option value="${g.id}" ${g.id === val ? "selected" : ""}>${esc(g.nama)} (${n.get(g.id) || 0})</option>`).join("");
+        page.innerHTML = `
+          <div class="chips">
+            <span class="chip ok">${slot.size} ruang/sesi berisi peserta</span>
+            <span class="chip ${kosong ? "err" : "ok"}">Belum ada pengawas: ${kosong}</span>
+            ${ganda.size ? `<span class="chip err">Ada guru mengawasi 2 ruang di sesi yang sama</span>` : ""}
+          </div>
+          ${!slot.size ? `<div class="info-box"><div>Belum ada peserta di ruang/sesi untuk kelas yang ujian hari ini. Atur dulu di Data Ujian → Atur Ruang/Sesi.</div></div>` : ""}
+          <div class="data-table-wrap">
+            <table class="data-table pw-table">
+              <thead><tr><th>Ruang</th>${D.sesi.map((s) => `<th>${esc(s.nama)}<br><small>${String(s.jam_mulai).slice(0, 5)}–${String(s.jam_selesai).slice(0, 5)}</small></th>`).join("")}</tr></thead>
+              <tbody>${D.ruang.map((r) => `<tr><td><b>${esc(r.nama)}</b></td>${D.sesi.map((s) => {
+                const k = key(r.id, s.id);
+                const jml = slot.get(k);
+                const g = isi.get(k) || null;
+                if (!jml && !g) return `<td class="pw-off">—</td>`;
+                return `<td class="${ganda.has(k) ? "pw-dobel" : ""}">
+                  <select class="field-input pw-sel" data-k="${k}">${opsi(g)}</select>
+                  <small>${jml ? `${jml} peserta` : `<span style="color:#b45309">tidak ada peserta hari ini</span>`}</small></td>`;
+              }).join("")}</tr>`).join("")}</tbody>
+            </table>
+          </div>
+          <p class="al-note">Angka di belakang nama guru = jumlah tugas mengawas di semester ini. "Bagi otomatis" mengisi kotak yang kosong,
+            mendahulukan guru yang tugasnya paling sedikit.</p>`;
+      }
+
+      page.addEventListener("change", (e) => {
+        const sel = e.target.closest("[data-k]");
+        if (!sel) return;
+        const v = Number(sel.value) || null;
+        v ? isi.set(sel.dataset.k, v) : isi.delete(sel.dataset.k);
+        setDirty(true);
+        render();
+      });
+
+      $("autoBtn").onclick = () => {
+        if (!D?.guru.length) return toast("Belum ada guru aktif.", true);
+        const slot = slotHari();
+        const n = rekap();
+        let terisi = 0;
+        D.sesi.forEach((s) => {
+          const dipakai = new Set(D.ruang.map((r) => isi.get(key(r.id, s.id))).filter(Boolean));
+          D.ruang.forEach((r) => {
+            const k = key(r.id, s.id);
+            if (!slot.has(k) || isi.get(k)) return;
+            const calon = D.guru.filter((g) => !dipakai.has(g.id));
+            if (!calon.length) return;
+            const min = Math.min(...calon.map((g) => n.get(g.id) || 0));
+            const pilih = calon.filter((g) => (n.get(g.id) || 0) === min);
+            const g = pilih[Math.floor(Math.random() * pilih.length)];
+            isi.set(k, g.id);
+            dipakai.add(g.id);
+            n.set(g.id, min + 1);
+            terisi++;
+          });
+        });
+        if (!terisi) return toast("Tidak ada kotak kosong yang perlu diisi.");
+        setDirty(true);
+        render();
+        toast(`${terisi} pengawas diisi otomatis. Periksa lalu klik Simpan.`);
+      };
+
+      $("saveBtn").onclick = async () => {
+        const t = $("fTgl").value;
+        if (document.querySelector(".pw-dobel")) return toast("Ada guru yang mengawasi 2 ruang di sesi yang sama (kotak merah). Ganti salah satunya dulu.", true);
+        $("saveBtn").disabled = true;
+        try {
+          const lama = tugas.filter((x) => x.tanggal === t);
+          const hapus = lama.filter((x) => !isi.get(key(x.ruang_id, x.sesi_id))).map((x) => x.id);
+          if (hapus.length) {
+            const { error } = await db.from("pengawas_ruang").delete().in("id", hapus);
+            if (error) throw new Error(friendlyError(error, "pengawas"));
+          }
+          const rows = [...isi].map(([k, g]) => {
+            const [r, s] = k.split("|").map(Number);
+            return { periode_id: D.periode.id, tanggal: t, ruang_id: r, sesi_id: s, guru_id: g };
+          });
+          if (rows.length) {
+            const { error } = await db.from("pengawas_ruang").upsert(rows, { onConflict: "periode_id,tanggal,ruang_id,sesi_id" });
+            if (error) throw new Error(friendlyError(error, "pengawas"));
+          }
+          tugas = tugas.filter((x) => x.tanggal !== t).concat(rows);
+          setDirty(false);
+          render();
+          toast("Pengawas disimpan.");
+        } catch (err) {
+          $("saveBtn").disabled = false;
+          toast(err.message, true);
+        }
+      };
+
+      let xlsxPromise = null;
+      const loadXlsx = () =>
+        (xlsxPromise ||= new Promise((resolve, reject) => {
+          const s = document.createElement("script");
+          s.src = "https://cdn.sheetjs.com/xlsx-0.20.3/package/dist/xlsx.full.min.js";
+          s.onload = () => resolve(window.XLSX);
+          s.onerror = () => {
+            xlsxPromise = null;
+            reject(new Error("Gagal memuat modul Excel. Periksa koneksi internet."));
+          };
+          document.head.appendChild(s);
+        }));
+      $("xlsBtn").onclick = async () => {
+        if (dirty) return toast("Simpan dulu perubahannya sebelum mengunduh.", true);
+        const all = tugas.slice().sort((a, b) => a.tanggal.localeCompare(b.tanggal) || a.sesi_id - b.sesi_id || a.ruang_id - b.ruang_id);
+        if (!all.length) return toast("Belum ada pengawas yang disimpan.", true);
+        try {
+          const XLSX = await loadXlsx();
+          const nm = (list, id) => list.find((x) => x.id === id);
+          const ws = XLSX.utils.json_to_sheet(all.map((x, i) => {
+            const s = nm(D.sesi, x.sesi_id);
+            return { No: i + 1, Tanggal: U.fmtTgl(x.tanggal), Sesi: s?.nama || "", Jam: s ? `${String(s.jam_mulai).slice(0, 5)}–${String(s.jam_selesai).slice(0, 5)}` : "", Ruang: nm(D.ruang, x.ruang_id)?.nama || "", Pengawas: nm(D.guru, x.guru_id)?.nama || "" };
+          }));
+          ws["!cols"] = [{ wch: 5 }, { wch: 30 }, { wch: 10 }, { wch: 13 }, { wch: 22 }, { wch: 32 }];
+          const wb = XLSX.utils.book_new();
+          XLSX.utils.book_append_sheet(wb, ws, "Pengawas");
+          XLSX.writeFile(wb, `pengawas-ujian-${U.today()}.xlsx`);
+        } catch (err) {
+          toast(err.message, true);
+        }
+      };
+
+      $("fTgl").addEventListener("change", async (e) => {
+        if (dirty && !(await confirmDialog({ title: "Belum disimpan", message: "Pengawas hari ini belum disimpan. Tinggalkan?", okText: "Tinggalkan" }))) {
+          e.target.value = [...$("fTgl").options].find((o) => o.defaultSelected)?.value || e.target.value;
+          return;
+        }
+        pilihHari();
+      });
+      $("reloadBtn").onclick = load;
+      window.addEventListener("beforeunload", (e) => {
+        if (dirty) e.preventDefault();
+      });
+      load();
+    })();
+  </script>
+</body>
+</html>

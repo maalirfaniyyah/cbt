@@ -1,0 +1,171 @@
+<!DOCTYPE html>
+<html lang="id">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
+  <meta name="theme-color" content="#0f766e" id="themeColorMeta" />
+  <title>Token Ujian — CBT MA Al-Irfaniyyah</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:wght@400;500;600;700;800&display=swap" rel="stylesheet" />
+  <link rel="stylesheet" href="/assets/app.css?v=13" />
+</head>
+<body data-roles="operator,guru" data-page-title="Token">
+  <main class="content">
+    <section class="page-card">
+      <div class="page-card-head">
+        <div>
+          <h2>Token Ujian</h2>
+          <p id="subtitle">Memuat...</p>
+        </div>
+        <div class="toolbar">
+          <input type="date" class="field-input filter-select" id="fTgl" aria-label="Tanggal" />
+          <button type="button" class="btn btn-ghost" id="reloadBtn" title="Muat ulang">↻</button>
+          <button type="button" class="btn btn-solid" id="allBtn">🔑 Buat token yang belum ada</button>
+        </div>
+      </div>
+      <div class="tk-auto">
+        <label class="rs-cek"><input type="checkbox" id="autoOn" /> Ganti otomatis setiap</label>
+        <select class="field-input" id="autoMin" aria-label="Interval">
+          <option value="15">15 menit</option><option value="30">30 menit</option><option value="60">60 menit</option>
+        </select>
+        <span id="autoInfo">selama halaman ini terbuka.</span>
+      </div>
+      <div id="page" class="tk-grid"><div class="table-state">Memuat data...</div></div>
+    </section>
+  </main>
+
+  <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
+  <script src="/supabase-config.js"></script>
+  <script src="/supabase-client.js"></script>
+  <script src="/layout.js?v=7"></script>
+  <script src="/assets/crud.js?v=7"></script>
+  <script src="/assets/ujian.js?v=1"></script>
+  <script>
+    (() => {
+      if (!window.CBT_LAYOUT?.pageAllowed) return;
+      const db = CBT_AUTH.db;
+      const { toast, esc, friendlyError } = CBT_CRUD;
+      const U = CBT_UJIAN;
+      const isOp = CBT_LAYOUT.role === "operator";
+      const $ = (id) => document.getElementById(id);
+      const page = $("page");
+      let D = null;
+      let myGuruId = null;
+      let timer = null;
+      let berikut = 0;
+
+      const kelasNama = (ids) => (ids || []).map((id) => D.kelas.find((k) => k.id === id)?.nama).filter(Boolean).join(", ");
+      const jamToken = (iso) => (iso ? new Date(iso).toLocaleTimeString("id-ID", { hour: "2-digit", minute: "2-digit" }) : "");
+
+      async function load() {
+        page.innerHTML = `<div class="table-state">Memuat data...</div>`;
+        try {
+          if (!isOp && !myGuruId) {
+            const { data: u } = await db.auth.getUser();
+            const p = U.must(await db.from("profil").select("guru_id").eq("id", u.user.id).maybeSingle(), "profil");
+            myGuruId = p?.guru_id;
+            if (!myGuruId) throw new Error("Akun ini belum terhubung ke data guru. Hubungi operator.");
+          }
+          D = await U.loadDasar(db);
+          // guru: hanya jadwal yang ia buat sendiri (ulangan harian)
+          if (!isOp) D.ujian = D.ujian.filter((u) => u.dibuat_guru_id === myGuruId);
+          $("subtitle").textContent = isOp
+            ? `Semester aktif ${U.semLabel(D.periode)}. Token dibacakan pengawas saat ujian dimulai; siswa memasukkannya sebelum mengerjakan.`
+            : `Token untuk ulangan yang Anda jadwalkan sendiri. Bacakan ke siswa saat ulangan dimulai.`;
+          if (!$("fTgl").value) $("fTgl").value = U.daftarTanggal(D.ujian).bawaan || U.today();
+          render();
+        } catch (err) {
+          page.innerHTML = `<div class="table-state">${esc(err.message)}</div>`;
+          $("subtitle").textContent = "";
+        }
+      }
+
+      const hariIni = () => D.ujian.filter((u) => u.tanggal === $("fTgl").value);
+
+      function render() {
+        const list = hariIni();
+        if (!list.length) {
+          page.innerHTML = `<div class="table-state">Tidak ada jadwal ujian aktif pada ${esc(U.fmtTgl($("fTgl").value))}.</div>`;
+          return;
+        }
+        page.innerHTML = list.map((u) => `
+          <div class="tk-card ${u.pakai_token ? "" : "tk-off"}">
+            <div class="tk-head">
+              <b class="mono">${esc(u.bank_soal?.kode || "-")}</b>
+              <span class="badge badge-muted">${esc(u.jenis_ujian?.kode || "")}</span>
+            </div>
+            <div class="tk-sub">${esc(u.bank_soal?.mapel?.nama || "")} · ${esc(kelasNama(u.kelas_ids))}${u.jam_ke ? ` · jam ke-${u.jam_ke}` : ""}</div>
+            ${u.pakai_token
+              ? `<div class="tk-token mono" title="Token">${u.token ? esc(u.token) : "– – – – – –"}</div>
+                 <div class="tk-meta">${u.token ? `dibuat pukul ${esc(jamToken(u.token_dibuat))}` : "belum ada token"}</div>
+                 <button type="button" class="btn btn-sm ${u.token ? "btn-ghost" : "btn-solid"}" data-gen="${u.id}">${u.token ? "🔄 Ganti token" : "🔑 Buat token"}</button>`
+              : `<div class="tk-meta" style="margin-top:14px">Jadwal ini tidak memakai token (bisa diubah di menu Jadwal).</div>`}
+          </div>`).join("");
+      }
+
+      async function setToken(ids) {
+        const now = new Date().toISOString();
+        for (const id of ids) {
+          const token = U.buatToken();
+          const { error } = await db.from("ujian").update({ token, token_dibuat: now }).eq("id", id);
+          if (error) throw new Error(friendlyError(error, "token"));
+          const u = D.ujian.find((x) => x.id === id);
+          u.token = token;
+          u.token_dibuat = now;
+        }
+        render();
+      }
+
+      page.addEventListener("click", async (e) => {
+        const b = e.target.closest("[data-gen]");
+        if (!b) return;
+        b.disabled = true;
+        try {
+          await setToken([Number(b.dataset.gen)]);
+          toast("Token dibuat.");
+        } catch (err) {
+          b.disabled = false;
+          toast(err.message, true);
+        }
+      });
+      $("allBtn").onclick = async () => {
+        const ids = hariIni().filter((u) => u.pakai_token && !u.token).map((u) => u.id);
+        if (!ids.length) return toast("Semua jadwal hari itu sudah punya token.");
+        try {
+          await setToken(ids);
+          toast(`${ids.length} token dibuat.`);
+        } catch (err) {
+          toast(err.message, true);
+        }
+      };
+
+      // ganti otomatis: semua token jadwal tanggal terpilih yang memakai token
+      function tick() {
+        const sisa = Math.max(0, Math.round((berikut - Date.now()) / 1000));
+        $("autoInfo").textContent = `selama halaman ini terbuka · berikutnya dalam ${Math.floor(sisa / 60)}:${String(sisa % 60).padStart(2, "0")}`;
+        if (sisa > 0) return;
+        berikut = Date.now() + Number($("autoMin").value) * 60000;
+        const ids = hariIni().filter((u) => u.pakai_token).map((u) => u.id);
+        if (ids.length) setToken(ids).then(() => toast("Token diganti otomatis.")).catch((err) => toast(err.message, true));
+      }
+      function aturAuto() {
+        clearInterval(timer);
+        timer = null;
+        if (!$("autoOn").checked) {
+          $("autoInfo").textContent = "selama halaman ini terbuka.";
+          return;
+        }
+        berikut = Date.now() + Number($("autoMin").value) * 60000;
+        timer = setInterval(tick, 1000);
+        tick();
+      }
+      $("autoOn").onchange = aturAuto;
+      $("autoMin").onchange = aturAuto;
+      $("fTgl").onchange = () => D && render();
+      $("reloadBtn").onclick = load;
+      load();
+    })();
+  </script>
+</body>
+</html>

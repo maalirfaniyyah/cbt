@@ -36,6 +36,7 @@
 
     "Ulangan / Ujian / Bank Soal": "/banksoal.html",
     "Ulangan / Ujian / Jadwal": "/jadwal.html",
+    "Ulangan / Ujian / Token": "/token.html",
     "Ulangan / Ujian / Cetak": "/cetak.html",
     "Ulangan / Ujian / Status Siswa": "/statussiswa.html",
     "Ulangan / Ujian / Hasil Ujian": "/hasilujian.html",
@@ -105,7 +106,7 @@
       title: "Ulangan / Ujian",
       open: true,
       children: [
-        "Bank Soal", "Jadwal", "Cetak", "Status Siswa",
+        "Bank Soal", "Jadwal", "Token", "Cetak", "Status Siswa",
         "Hasil Ujian", "Analisis Soal", "Rekap Nilai"
       ]
     }

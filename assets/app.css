@@ -2228,3 +2228,29 @@ body.dark .badge-warn { color: #fbbf24; }
 .st-kerja { background: #fef3c7; border-color: #fde68a; color: #92400e; }
 .st-done { background: #dcfce7; border-color: #bbf7d0; color: #166534; }
 .st-on { color: #16a34a; font-size: 0.8rem; }
+
+/* ---- Hasil Ujian ---- */
+.hs-jadwal { max-width: 460px; }
+.hs-grow { flex: 1; }
+.hs-muted { color: var(--text-muted); font-weight: 500; }
+.hs-b { color: #15803d; font-weight: 700; }
+.hs-s { color: var(--danger); font-weight: 700; }
+.hs-nilai { font-size: 1.02rem; }
+.hs-soal { border: 1px solid var(--border); border-radius: 12px; padding: 12px 14px; display: flex; flex-direction: column; gap: 8px; }
+.hs-soal-head { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; font-size: 0.88rem; }
+.hs-q img, .hs-op img { max-width: 100%; height: auto; }
+.hs-opsi { display: grid; gap: 6px; }
+.hs-op { display: flex; gap: 8px; align-items: flex-start; padding: 6px 10px; border-radius: 8px; border: 1px solid var(--border); }
+.hs-op .soal-html { flex: 1; min-width: 0; }
+.hs-op.ok { background: #dcfce7; border-color: #86efac; }
+.hs-op.no { background: var(--danger-soft); border-color: #fca5a5; }
+.hs-op.kunci { border-color: #86efac; border-style: dashed; }
+.hs-tag { font-size: 0.7rem; font-weight: 700; padding: 1px 8px; border-radius: 999px; background: var(--surface-soft); border: 1px solid var(--border); white-space: nowrap; }
+.hs-tag.k { color: #15803d; border-color: #86efac; }
+.hs-tbl { width: 100%; border-collapse: collapse; }
+.hs-tbl td { padding: 5px 8px; border-bottom: 1px solid var(--border); white-space: normal; vertical-align: top; }
+.hs-essay { white-space: pre-wrap; background: var(--surface-soft); border-radius: 8px; padding: 10px 12px; line-height: 1.6; }
+.hs-pedoman { font-size: 0.84rem; background: var(--primary-soft); border-radius: 8px; padding: 8px 12px; }
+.hs-input { display: flex; align-items: center; gap: 10px; font-weight: 700; font-size: 0.88rem; }
+.hs-input input { width: 110px; }
+body.dark .hs-op.ok { background: rgba(22, 163, 74, 0.18); }

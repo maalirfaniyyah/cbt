@@ -1,0 +1,415 @@
+<!DOCTYPE html>
+<html lang="id">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
+  <meta name="theme-color" content="#0f766e" id="themeColorMeta" />
+  <title>Hasil Ujian — CBT MA Al-Irfaniyyah</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:wght@400;500;600;700;800&display=swap" rel="stylesheet" />
+  <link href="https://fonts.googleapis.com/css2?family=Noto+Naskh+Arabic:wght@400;700&display=swap" rel="stylesheet" />
+  <link rel="stylesheet" href="/assets/app.css?v=17" />
+</head>
+<body data-roles="operator,guru" data-page-title="Hasil Ujian">
+  <main class="content">
+    <section class="page-card">
+      <div class="page-card-head">
+        <div>
+          <h2>Hasil Ujian</h2>
+          <p id="subtitle">Memuat...</p>
+        </div>
+        <div class="toolbar">
+          <select class="field-input filter-select hs-jadwal" id="fUjian" aria-label="Jadwal"></select>
+          <button type="button" class="btn btn-ghost" id="reloadBtn" title="Muat ulang">↻</button>
+        </div>
+      </div>
+      <div class="toolbar st-filter">
+        <input type="search" class="search-input" id="q" placeholder="Cari nama / NISN..." aria-label="Cari" />
+        <select class="field-input filter-select" id="fKelas" aria-label="Kelas"><option value="">Semua kelas</option></select>
+        <select class="field-input filter-select" id="fStatus" aria-label="Status">
+          <option value="">Semua status</option>
+          <option value="selesai">Selesai</option>
+          <option value="essay">Essay belum dinilai</option>
+          <option value="mengerjakan">Sedang mengerjakan</option>
+          <option value="belum">Belum ujian</option>
+        </select>
+        <span class="hs-grow"></span>
+        <button type="button" class="btn btn-ghost" id="essayBtn" hidden>✍️ Koreksi essay per soal</button>
+        <button type="button" class="btn btn-ghost" id="ulangBtn" title="Nilai dihitung ulang dari kunci jawaban terbaru">🔄 Hitung ulang nilai</button>
+        <button type="button" class="btn btn-ghost" id="xlsBtn">⬇️ Excel</button>
+      </div>
+      <div id="ringkas" class="st-ringkas"></div>
+      <div class="data-table-wrap">
+        <table class="data-table">
+          <thead><tr>
+            <th class="col-no">No</th>
+            <th>NISN</th>
+            <th>Nama</th>
+            <th>Kelas</th>
+            <th>Status</th>
+            <th title="Benar / Salah / Kosong">B / S / K</th>
+            <th title="Sumbangan soal PG, PG kompleks, B/S, menjodohkan &amp; isian ke nilai akhir">PG dll.</th>
+            <th title="Sumbangan essay ke nilai akhir, sesuai bobot essay di komposisi bank soal">Essay</th>
+            <th>Nilai Akhir</th>
+            <th class="col-aksi">Aksi</th>
+          </tr></thead>
+          <tbody id="tbody"><tr><td colspan="10" class="table-state">Memuat data...</td></tr></tbody>
+        </table>
+      </div>
+    </section>
+  </main>
+
+  <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
+  <script src="/supabase-config.js"></script>
+  <script src="/supabase-client.js"></script>
+  <script src="/layout.js?v=8"></script>
+  <script src="/assets/crud.js?v=7"></script>
+  <script src="/assets/ujian.js?v=1"></script>
+  <script src="/assets/bahasa.js?v=1"></script>
+  <script src="/assets/editor.js?v=1"></script>
+  <script>
+    (() => {
+      if (!window.CBT_LAYOUT?.pageAllowed) return;
+      const db = CBT_AUTH.db;
+      const { toast, esc, confirmDialog, createModal } = CBT_CRUD;
+      const U = CBT_UJIAN;
+      const isOp = CBT_LAYOUT.role === "operator";
+      const $ = (id) => document.getElementById(id);
+      const tbody = $("tbody");
+      const HURUF = "ABCDEFGHIJ";
+      const TIPE = { pg: "Pilihan Ganda", pg_kompleks: "PG Kompleks", benar_salah: "Benar / Salah", menjodohkan: "Menjodohkan", isian: "Isian Singkat", essay: "Uraian / Essay" };
+      let D = null;
+      let H = null; // hasil daftar_hasil
+      let myGuruId = null;
+      const modal = createModal();
+      modal.el.querySelector(".modal").classList.add("modal-wide");
+
+      const kelasNama = (ids) => (ids || []).map((id) => D.kelas.find((k) => k.id === id)?.nama).filter(Boolean).join(", ");
+      const fmtN = (v) => (v == null ? "" : Number(v).toLocaleString("id-ID", { maximumFractionDigits: 2 }));
+      const jam = (iso) => (iso ? new Date(iso).toLocaleTimeString("id-ID", { hour: "2-digit", minute: "2-digit", timeZone: "Asia/Jakarta" }).replace(".", ":") : "");
+      const polos = (h) => { const d = document.createElement("div"); d.innerHTML = CBT_EDITOR.sanitize(h || ""); return d.textContent.trim(); };
+      const errMsg = (e) => (/function|schema cache/i.test(e?.message || "") ? "Fitur Hasil Ujian belum aktif di database (migrasi 016)." : e?.message || "Terjadi kesalahan.");
+
+      async function load() {
+        try {
+          if (!isOp && !myGuruId) {
+            const { data: u } = await db.auth.getUser();
+            const p = U.must(await db.from("profil").select("guru_id").eq("id", u.user.id).maybeSingle(), "profil");
+            myGuruId = p?.guru_id;
+            if (!myGuruId) throw new Error("Akun ini belum terhubung ke data guru. Hubungi operator.");
+          }
+          D = await U.loadDasar(db, { aktifSaja: false });
+          if (!isOp) D.ujian = D.ujian.filter((u) => u.bank_soal?.guru_id === myGuruId || u.dibuat_guru_id === myGuruId);
+          $("subtitle").textContent = isOp
+            ? `Semester aktif ${U.semLabel(D.periode)}. Nilai akhir = PG dll. (otomatis) + Essay (guru mengisi 0–100 per soal, lalu dihitung sesuai bobot komposisi).`
+            : "Hasil ujian dari bank soal Anda. Isi nilai essay 0–100 per soal; kolom Essay = sumbangannya ke nilai akhir sesuai bobot. Nilai akhir muncul setelah semua essay dinilai.";
+          const list = [...D.ujian].sort((a, b) => (b.tanggal || "").localeCompare(a.tanggal || "") || (a.jam_ke || 1) - (b.jam_ke || 1) || a.id - b.id);
+          const pilih = $("fUjian").value || new URLSearchParams(location.search).get("ujian");
+          $("fUjian").innerHTML = list.length
+            ? list.map((u) => `<option value="${u.id}">${esc(U.fmtTgl(u.tanggal))} · ${esc(u.bank_soal?.mapel?.nama || u.bank_soal?.kode || "-")} · ${esc(u.jenis_ujian?.kode || "")} · ${esc(kelasNama(u.kelas_ids))}</option>`).join("")
+            : `<option value="">Belum ada jadwal</option>`;
+          const hariIni = list.find((u) => u.tanggal <= U.today());
+          if (pilih && list.some((u) => String(u.id) === String(pilih))) $("fUjian").value = pilih;
+          else if (hariIni) $("fUjian").value = hariIni.id;
+          await muat();
+        } catch (err) {
+          tbody.innerHTML = `<tr><td colspan="10" class="table-state">${esc(err.message)}</td></tr>`;
+          $("subtitle").textContent = "";
+        }
+      }
+
+      async function muat() {
+        const id = Number($("fUjian").value);
+        if (!id) {
+          H = null;
+          $("ringkas").innerHTML = "";
+          $("essayBtn").hidden = true;
+          tbody.innerHTML = `<tr><td colspan="10" class="table-state">Belum ada jadwal ujian di semester ini.</td></tr>`;
+          return;
+        }
+        const { data, error } = await db.rpc("daftar_hasil", { p_ujian_id: id });
+        if (Number($("fUjian").value) !== id) return;
+        if (error) {
+          H = null;
+          tbody.innerHTML = `<tr><td colspan="10" class="table-state">${esc(errMsg(error))}</td></tr>`;
+          return;
+        }
+        H = data;
+        const kelas = [...new Set(H.siswa.map((s) => s.kelas).filter(Boolean))].sort();
+        const fk = $("fKelas").value;
+        $("fKelas").innerHTML = `<option value="">Semua kelas</option>` + kelas.map((k) => `<option ${k === fk ? "selected" : ""}>${esc(k)}</option>`).join("");
+        $("essayBtn").hidden = !H.ujian.ada_essay;
+        render();
+      }
+
+      function filtered() {
+        const q = $("q").value.trim().toLowerCase(), fk = $("fKelas").value, fs = $("fStatus").value;
+        return H.siswa.filter((r) =>
+          (!q || r.nama.toLowerCase().includes(q) || String(r.nisn || "").includes(q)) &&
+          (!fk || r.kelas === fk) &&
+          (!fs || (fs === "essay" ? r.essay_belum > 0 : r.status === fs)));
+      }
+
+      function render() {
+        if (!H) return;
+        const sel = H.siswa.filter((r) => r.status === "selesai");
+        const nilai = sel.map((r) => r.nilai_akhir).filter((v) => v != null).map(Number);
+        const essayBelum = sel.filter((r) => r.essay_belum > 0).length;
+        $("ringkas").innerHTML = `
+          <span class="st-chip">${H.siswa.length} peserta</span>
+          <span class="st-chip st-done">🟢 ${sel.length} selesai</span>
+          <span class="st-chip">⚪ ${H.siswa.filter((r) => r.status === "belum").length} belum ujian</span>
+          ${H.siswa.some((r) => r.status === "mengerjakan") ? `<span class="st-chip st-kerja">🟡 ${H.siswa.filter((r) => r.status === "mengerjakan").length} mengerjakan</span>` : ""}
+          ${nilai.length ? `<span class="st-chip">Rata-rata <b>${fmtN(nilai.reduce((a, b) => a + b, 0) / nilai.length)}</b></span>
+            <span class="st-chip">Tertinggi <b>${fmtN(Math.max(...nilai))}</b></span>
+            <span class="st-chip">Terendah <b>${fmtN(Math.min(...nilai))}</b></span>` : ""}
+          ${essayBelum ? `<span class="st-chip st-kerja">✍️ ${essayBelum} siswa essay belum dinilai</span>` : ""}`;
+        const list = filtered();
+        if (!list.length) {
+          tbody.innerHTML = `<tr><td colspan="10" class="table-state">${H.siswa.length ? "Tidak ada siswa yang cocok dengan filter." : "Belum ada peserta untuk jadwal ini."}</td></tr>`;
+          return;
+        }
+        tbody.innerHTML = list.map((r, i) => {
+          const badge = { belum: `<span class="badge badge-muted">Belum ujian</span>`, mengerjakan: `<span class="badge badge-warn">Mengerjakan</span>`, selesai: `<span class="badge badge-success">Selesai</span>` }[r.status];
+          const ada = r.hasil_id != null;
+          const essay = !H.ujian.ada_essay || !ada ? "" : r.essay_belum > 0 ? `<span class="badge badge-warn">${r.essay_belum} belum dinilai</span>` : fmtN(r.nilai_essay);
+          return `<tr>
+            <td class="col-no">${i + 1}</td>
+            <td class="mono">${esc(r.nisn || "-")}</td>
+            <td><b>${esc(r.nama)}</b>${r.status === "selesai" ? `<br><small class="hs-muted">${jam(r.mulai)}–${jam(r.selesai)}</small>` : ""}</td>
+            <td>${esc(r.kelas || "-")}</td>
+            <td>${badge}</td>
+            <td>${ada ? `<span class="hs-b">${r.benar}</span> / <span class="hs-s">${r.salah}</span> / <span class="hs-muted">${r.kosong}</span>` : "-"}</td>
+            <td>${ada && r.status === "selesai" ? fmtN(r.nilai_otomatis) : "-"}</td>
+            <td>${r.status === "selesai" ? essay : "-"}</td>
+            <td>${r.nilai_akhir != null ? `<b class="hs-nilai">${fmtN(r.nilai_akhir)}</b>` : "-"}</td>
+            <td class="col-aksi">
+              ${ada ? `<button class="btn btn-sm ${r.essay_belum > 0 && r.status === "selesai" ? "btn-solid" : "btn-ghost"}" data-detail="${r.hasil_id}">${r.essay_belum > 0 && r.status === "selesai" ? "✍️ Nilai essay" : "👁 Jawaban"}</button>
+                     <button class="btn btn-sm btn-ghost" data-ulang="${r.siswa_id}" title="Hapus hasil agar siswa mengerjakan ulang">↺ Ulang</button>` : ""}
+            </td>
+          </tr>`;
+        }).join("");
+      }
+
+      // ---------- tampilan jawaban ----------
+      function opsiUrut(s) {
+        const list = Array.isArray(s.opsi) ? s.opsi : [];
+        return Array.isArray(s.o) ? s.o.map((k) => list.find((x) => x.kode === k)).filter(Boolean) : list;
+      }
+      function tanda(skor, tipe) {
+        if (tipe === "essay") return "";
+        if (skor == null) return `<span class="badge badge-muted">kosong</span>`;
+        const n = Number(skor);
+        return n >= 1 ? `<span class="badge badge-success">✓ benar</span>` : n > 0 ? `<span class="badge badge-warn">sebagian ${fmtN(n * 100)}%</span>` : `<span class="badge badge-danger">✗ salah</span>`;
+      }
+      const terisi = (j) => j != null && !(typeof j === "string" && !j.trim()) && !(Array.isArray(j) && !j.length) && !(typeof j === "object" && !Array.isArray(j) && !Object.keys(j).length);
+
+      function jawabanHtml(s, L) {
+        const j = s.jawaban;
+        if (s.tipe === "pg" || s.tipe === "pg_kompleks") {
+          const pilih = Array.isArray(j) ? j : j != null ? [j] : [];
+          const kunci = Array.isArray(s.kunci) ? s.kunci : [s.kunci];
+          return `<div class="hs-opsi">${opsiUrut(s).map((o, i) => {
+            const p = pilih.includes(o.kode), k = kunci.includes(o.kode);
+            return `<div class="hs-op ${p ? (k ? "ok" : "no") : k ? "kunci" : ""}"><b>${HURUF[i]}.</b><div class="soal-html">${CBT_EDITOR.sanitize(o.teks)}</div>${p ? `<span class="hs-tag">jawaban siswa</span>` : ""}${k ? `<span class="hs-tag k">kunci</span>` : ""}</div>`;
+          }).join("")}</div>`;
+        }
+        if (s.tipe === "benar_salah") {
+          if (Array.isArray(s.opsi) && s.opsi.length) {
+            const v = j && typeof j === "object" ? j : {};
+            return `<table class="hs-tbl">${s.opsi.map((o) => `<tr><td class="soal-html">${CBT_EDITOR.sanitize(o.teks)}</td><td>${v[o.kode] ? (v[o.kode] === "B" ? L.benar : L.salah) : "–"}</td><td class="hs-muted">kunci: ${s.kunci?.[o.kode] === "B" ? L.benar : L.salah}</td></tr>`).join("")}</table>`;
+          }
+          return `<p>Jawaban: <b>${j === "B" ? L.benar : j === "S" ? L.salah : "–"}</b> · <span class="hs-muted">kunci: ${s.kunci === "B" ? L.benar : L.salah}</span></p>`;
+        }
+        if (s.tipe === "menjodohkan") {
+          const v = j && typeof j === "object" ? j : {};
+          const kanan = s.opsi?.kanan || [];
+          const teks = (k) => (k ? esc(polos(kanan.find((x) => x.kode === k)?.teks)) || k : "–");
+          return `<table class="hs-tbl">${(s.opsi?.kiri || []).map((o, i) => {
+            const ok = v[o.kode] && v[o.kode] === s.kunci?.[o.kode];
+            return `<tr><td>${i + 1}. ${esc(polos(o.teks))}</td><td class="${v[o.kode] ? (ok ? "hs-b" : "hs-s") : ""}">→ ${teks(v[o.kode])}</td><td class="hs-muted">kunci: ${teks(s.kunci?.[o.kode])}</td></tr>`;
+          }).join("")}</table>`;
+        }
+        if (s.tipe === "isian") {
+          return `<p>Jawaban: <b class="soal-html" style="display:inline">${terisi(j) ? esc(j) : "–"}</b></p><p class="hs-muted">Kunci yang diterima: ${(Array.isArray(s.kunci) ? s.kunci : [s.kunci]).map((k) => esc(k)).join(" / ")}</p>`;
+        }
+        // essay
+        const nilai = s.skor != null ? Math.round(Number(s.skor) * 100) : "";
+        return `<div class="hs-essay soal-html">${terisi(j) ? esc(j) : `<i class="hs-muted">(tidak dijawab — otomatis 0)</i>`}</div>
+          ${s.kunci?.pedoman ? `<div class="hs-pedoman"><b>Pedoman penskoran:</b> ${esc(polos(s.kunci.pedoman))}</div>` : ""}
+          ${terisi(j) ? `<label class="hs-input">Nilai (0–100) <input type="number" class="field-input" min="0" max="100" step="1" data-es="${s.id}" value="${nilai}" placeholder="0–100" /></label>` : ""}`;
+      }
+
+      async function bukaDetail(hasilId) {
+        modal.head.textContent = "Memuat jawaban...";
+        modal.body.innerHTML = `<div class="table-state">Memuat...</div>`;
+        modal.foot.innerHTML = "";
+        modal.open();
+        const { data, error } = await db.rpc("detail_hasil", { p_hasil_id: hasilId });
+        if (error) { modal.body.innerHTML = `<div class="table-state">${esc(errMsg(error))}</div>`; return; }
+        const L = CBT_LANG.t(data.bahasa);
+        const ar = CBT_LANG.rtl(data.bahasa);
+        const h = data.hasil;
+        const adaEssay = data.soal.some((s) => s.tipe === "essay" && terisi(s.jawaban));
+        modal.head.innerHTML = `${esc(data.siswa.nama)} <small class="hs-muted">· ${esc(data.siswa.nisn || "")} · ${esc(data.siswa.kelas || "")}</small>`;
+        modal.body.innerHTML = `
+          <div class="st-ringkas" style="padding:0">
+            <span class="st-chip">PG dll. <b>${fmtN(h.nilai_otomatis) || "-"}</b></span>
+            ${h.nilai_essay != null ? `<span class="st-chip">Essay <b>${fmtN(h.nilai_essay)}</b></span>` : ""}
+            <span class="st-chip st-done">Nilai akhir <b>${h.nilai_akhir != null ? fmtN(h.nilai_akhir) : "menunggu essay"}</b></span>
+            ${h.status !== "selesai" ? `<span class="st-chip st-kerja">Siswa masih mengerjakan</span>` : ""}
+          </div>
+          <p class="hs-muted" style="margin:0">Urutan soal & huruf pilihan sesuai yang tampil ke siswa (bisa teracak). Angka di kanan = nomor soal di bank soal.</p>
+          ${data.soal.map((s) => `
+            <div class="hs-soal ${ar ? "lang-ar" : ""}">
+              <div class="hs-soal-head"><b>Soal ${s.no}</b> <span class="hs-muted">${TIPE[s.tipe] || s.tipe}${s.ragu ? " · ragu-ragu" : ""}</span><span class="hs-grow"></span>${tanda(s.skor, s.tipe)}<span class="hs-muted">#${s.nomor}</span></div>
+              <div class="soal-html hs-q" data-q="${s.id}"></div>
+              ${jawabanHtml(s, L)}
+            </div>`).join("")}`;
+        data.soal.forEach((s) => CBT_EDITOR.render(modal.body.querySelector(`[data-q="${s.id}"]`), s.pertanyaan));
+        modal.foot.innerHTML = `<button class="btn btn-ghost" data-x>Tutup</button>${adaEssay && h.status === "selesai" ? `<button class="btn btn-solid" data-simpan>💾 Simpan nilai essay</button>` : ""}`;
+        modal.foot.querySelector("[data-x]").onclick = modal.close;
+        const sv = modal.foot.querySelector("[data-simpan]");
+        if (sv) sv.onclick = async () => {
+          const items = [...modal.body.querySelectorAll("[data-es]")].map((inp) => ({ s: Number(inp.dataset.es), n: inp.value === "" ? null : Number(inp.value) }));
+          const salah = items.find((x) => x.n != null && !(Number.isInteger(x.n) && x.n >= 0 && x.n <= 100));
+          if (salah) return toast("Nilai essay harus bilangan bulat 0–100.", true);
+          sv.disabled = true;
+          const { data: r, error: e } = await db.rpc("nilai_essay", { p_hasil_id: hasilId, p_data: items });
+          sv.disabled = false;
+          if (e) return toast(errMsg(e), true);
+          toast(r.nilai_akhir != null ? `Tersimpan. Nilai akhir ${fmtN(r.nilai_akhir)}.` : "Tersimpan. Masih ada essay yang belum dinilai.");
+          modal.close();
+          muat();
+        };
+      }
+
+      // ---------- koreksi essay per soal (semua siswa) ----------
+      async function koreksiPerSoal() {
+        const u = D.ujian.find((x) => x.id === Number($("fUjian").value));
+        modal.head.textContent = "Koreksi essay per soal";
+        modal.body.innerHTML = `<div class="table-state">Memuat...</div>`;
+        modal.foot.innerHTML = "";
+        modal.open();
+        const { data: soal, error } = await db.from("soal").select("id, nomor, pertanyaan, kunci").eq("bank_soal_id", u.bank_soal_id).eq("tipe", "essay").order("nomor");
+        if (error || !soal?.length) { modal.body.innerHTML = `<div class="table-state">${esc(error?.message || "Tidak ada soal essay.")}</div>`; return; }
+        const siswa = H.siswa.filter((r) => r.status === "selesai");
+        if (!siswa.length) { modal.body.innerHTML = `<div class="table-state">Belum ada siswa yang selesai.</div>`; return; }
+        const ar = CBT_LANG.rtl(H.ujian.bahasa);
+        let idx = 0;
+        const tampil = async () => {
+          const s = soal[idx];
+          const { data: jw, error: e } = await db.from("jawaban").select("hasil_id, jawaban, skor").eq("soal_id", s.id).in("hasil_id", siswa.map((r) => r.hasil_id));
+          if (e) { modal.body.innerHTML = `<div class="table-state">${esc(e.message)}</div>`; return; }
+          const peta = new Map((jw || []).map((x) => [x.hasil_id, x]));
+          modal.body.innerHTML = `
+            <div class="toolbar" style="padding:0">
+              <select class="field-input" id="esSoal">${soal.map((x, i) => `<option value="${i}" ${i === idx ? "selected" : ""}>Essay nomor ${x.nomor} (bank soal)</option>`).join("")}</select>
+              <span class="hs-muted">${siswa.length} siswa selesai</span>
+            </div>
+            <div class="hs-soal ${ar ? "lang-ar" : ""}"><div class="soal-html hs-q" id="esQ"></div>
+              ${s.kunci?.pedoman ? `<div class="hs-pedoman"><b>Pedoman penskoran:</b> ${esc(polos(s.kunci.pedoman))}</div>` : ""}</div>
+            ${siswa.map((r) => {
+              const x = peta.get(r.hasil_id);
+              const isi = terisi(x?.jawaban);
+              return `<div class="hs-soal ${ar ? "lang-ar" : ""}">
+                <div class="hs-soal-head"><b>${esc(r.nama)}</b> <span class="hs-muted">${esc(r.kelas || "")}</span></div>
+                <div class="hs-essay soal-html">${isi ? esc(x.jawaban) : `<i class="hs-muted">(tidak dijawab — otomatis 0)</i>`}</div>
+                ${isi ? `<label class="hs-input">Nilai (0–100) <input type="number" class="field-input" min="0" max="100" step="1" data-h="${r.hasil_id}" value="${x?.skor != null ? Math.round(Number(x.skor) * 100) : ""}" placeholder="0–100" /></label>` : ""}
+              </div>`;
+            }).join("")}`;
+          CBT_EDITOR.render(modal.body.querySelector("#esQ"), s.pertanyaan);
+          modal.body.querySelector("#esSoal").onchange = (ev) => { idx = Number(ev.target.value); tampil(); };
+          modal.foot.innerHTML = `<button class="btn btn-ghost" data-x>Tutup</button><button class="btn btn-solid" data-simpan>💾 Simpan nilai soal ini</button>`;
+          modal.foot.querySelector("[data-x]").onclick = () => { modal.close(); muat(); };
+          const awal = new Map([...modal.body.querySelectorAll("[data-h]")].map((i) => [i.dataset.h, i.value]));
+          modal.foot.querySelector("[data-simpan]").onclick = async (ev) => {
+            const ubah = [...modal.body.querySelectorAll("[data-h]")].filter((i) => i.value !== awal.get(i.dataset.h));
+            const n = (i) => (i.value === "" ? null : Number(i.value));
+            if (ubah.some((i) => n(i) != null && !(Number.isInteger(n(i)) && n(i) >= 0 && n(i) <= 100))) return toast("Nilai essay harus bilangan bulat 0–100.", true);
+            if (!ubah.length) return toast("Tidak ada nilai yang berubah.");
+            ev.target.disabled = true;
+            let gagal = 0;
+            for (const i of ubah) {
+              const { error: e2 } = await db.rpc("nilai_essay", { p_hasil_id: Number(i.dataset.h), p_data: [{ s: s.id, n: n(i) }] });
+              if (e2) gagal++;
+              else awal.set(i.dataset.h, i.value);
+            }
+            ev.target.disabled = false;
+            toast(gagal ? `${gagal} nilai gagal disimpan.` : `${ubah.length} nilai tersimpan.`, Boolean(gagal));
+            if (!gagal && idx < soal.length - 1) { idx++; tampil(); }
+          };
+        };
+        tampil();
+      }
+
+      // ---------- aksi ----------
+      tbody.addEventListener("click", async (e) => {
+        const d = e.target.closest("[data-detail]");
+        if (d) return bukaDetail(Number(d.dataset.detail));
+        const ul = e.target.closest("[data-ulang]");
+        if (!ul) return;
+        const r = H.siswa.find((x) => x.siswa_id === Number(ul.dataset.ulang));
+        const ok = await confirmDialog({
+          title: "Ulang ujian siswa?",
+          message: `Hasil dan <b>semua jawaban ${esc(r.nama)}</b> pada ujian ini akan <b>dihapus permanen</b>, lalu siswa bisa mengerjakan dari awal (selama jadwal masih berlangsung). Lanjutkan?`,
+          okText: "Hapus & ulang"
+        });
+        if (!ok) return;
+        const { error } = await db.rpc("ulang_ujian_siswa", { p_ujian_id: Number($("fUjian").value), p_siswa_id: r.siswa_id });
+        if (error) return toast(errMsg(error), true);
+        toast(`Hasil ${r.nama} dihapus; siswa bisa ujian ulang.`);
+        muat();
+      });
+
+      $("ulangBtn").onclick = async () => {
+        const ok = await confirmDialog({ title: "Hitung ulang nilai?", message: "Nilai semua siswa yang sudah selesai dihitung ulang memakai kunci jawaban terbaru di bank soal (mis. setelah kunci diperbaiki). Nilai essay yang sudah diisi tetap.", okText: "Hitung ulang", danger: false });
+        if (!ok) return;
+        const { data, error } = await db.rpc("hitung_ulang_nilai", { p_ujian_id: Number($("fUjian").value) });
+        if (error) return toast(errMsg(error), true);
+        toast(`${data.jumlah} hasil dihitung ulang.`);
+        muat();
+      };
+      $("essayBtn").onclick = koreksiPerSoal;
+
+      let xlsxPromise = null;
+      const loadXlsx = () => (xlsxPromise ||= new Promise((resolve, reject) => {
+        const s = document.createElement("script");
+        s.src = "https://cdn.sheetjs.com/xlsx-0.20.3/package/dist/xlsx.full.min.js";
+        s.onload = () => resolve(window.XLSX);
+        s.onerror = () => { xlsxPromise = null; reject(new Error("Gagal memuat modul Excel. Periksa koneksi internet.")); };
+        document.head.appendChild(s);
+      }));
+      $("xlsBtn").onclick = async () => {
+        if (!H) return;
+        try {
+          const XLSX = await loadXlsx();
+          const u = H.ujian;
+          const st = { belum: "Belum ujian", mengerjakan: "Mengerjakan", selesai: "Selesai" };
+          const rows = filtered().map((r, i) => ({
+            No: i + 1, NISN: r.nisn || "", Nama: r.nama, Kelas: r.kelas || "", Status: st[r.status],
+            Benar: r.hasil_id ? r.benar : "", Salah: r.hasil_id ? r.salah : "", Kosong: r.hasil_id ? r.kosong : "",
+            "Nilai PG dll.": r.status === "selesai" ? Number(r.nilai_otomatis) : "",
+            ...(u.ada_essay ? { Essay: r.status === "selesai" ? (r.essay_belum > 0 ? "belum dinilai" : Number(r.nilai_essay)) : "" } : {}),
+            "Nilai Akhir": r.nilai_akhir != null ? Number(r.nilai_akhir) : ""
+          }));
+          const ws = XLSX.utils.json_to_sheet(rows, { origin: "A4" });
+          XLSX.utils.sheet_add_aoa(ws, [[`Hasil ${u.jenis || ""} — ${u.mapel || u.kode}`], [`${U.fmtTgl(u.tanggal)} · ${u.kode}`]], { origin: "A1" });
+          ws["!cols"] = [{ wch: 5 }, { wch: 14 }, { wch: 32 }, { wch: 10 }, { wch: 13 }, { wch: 7 }, { wch: 7 }, { wch: 7 }, { wch: 12 }, { wch: 12 }, { wch: 12 }];
+          const wb = XLSX.utils.book_new();
+          XLSX.utils.book_append_sheet(wb, ws, "Hasil");
+          XLSX.writeFile(wb, `hasil-${u.kode}-${u.tanggal}.xlsx`.replace(/[^\w.-]+/g, "-"));
+        } catch (err) {
+          toast(err.message, true);
+        }
+      };
+
+      $("fUjian").onchange = muat;
+      ["q", "fKelas", "fStatus"].forEach((id) => $(id).addEventListener("input", render));
+      $("reloadBtn").onclick = muat;
+      load();
+    })();
+  </script>
+</body>
+</html>

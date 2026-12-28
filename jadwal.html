@@ -1,0 +1,329 @@
+<!DOCTYPE html>
+<html lang="id">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
+  <meta name="theme-color" content="#0f766e" id="themeColorMeta" />
+  <title>Jadwal Ujian — CBT MA Al-Irfaniyyah</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:wght@400;500;600;700;800&display=swap" rel="stylesheet" />
+  <link rel="stylesheet" href="/assets/app.css?v=12" />
+</head>
+<body data-roles="operator,guru" data-page-title="Jadwal">
+  <main class="content">
+    <section class="page-card">
+      <div class="page-card-head">
+        <div>
+          <h2>Jadwal Ujian</h2>
+          <p id="subtitle">Memuat...</p>
+        </div>
+        <div class="toolbar">
+          <input type="search" class="search-input" id="q" placeholder="Cari mapel / kode..." aria-label="Cari" />
+          <select class="field-input filter-select" id="fJenis" aria-label="Jenis ujian"><option value="">Semua jenis</option></select>
+          <select class="field-input filter-select" id="fWaktu" aria-label="Waktu">
+            <option value="depan">Hari ini &amp; akan datang</option>
+            <option value="lewat">Sudah lewat</option>
+            <option value="">Semua tanggal</option>
+          </select>
+          <button type="button" class="btn btn-ghost" id="reloadBtn" title="Muat ulang">↻</button>
+          <button type="button" class="btn btn-solid" id="addBtn">+ Jadwal</button>
+        </div>
+      </div>
+      <div class="data-table-wrap">
+        <table class="data-table">
+          <thead><tr>
+            <th class="col-no">No</th>
+            <th>Tanggal</th>
+            <th>Bank Soal / Mapel</th>
+            <th>Jenis</th>
+            <th>Kelas Peserta</th>
+            <th>Pengaturan</th>
+            <th>Status</th>
+            <th class="col-actions">Aksi</th>
+          </tr></thead>
+          <tbody><tr><td colspan="8"><div class="table-state">Memuat data...</div></td></tr></tbody>
+        </table>
+      </div>
+      <div class="table-foot" id="foot"></div>
+    </section>
+  </main>
+
+  <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
+  <script src="/supabase-config.js"></script>
+  <script src="/supabase-client.js"></script>
+  <script src="/layout.js?v=6"></script>
+  <script src="/assets/crud.js?v=7"></script>
+  <script src="/assets/multiselect.js?v=1"></script>
+  <script>
+    (() => {
+      if (!window.CBT_LAYOUT?.pageAllowed) return;
+      const db = CBT_AUTH.db;
+      const { toast, confirmDialog, createModal, friendlyError, esc } = CBT_CRUD;
+      const isOp = CBT_LAYOUT.role === "operator";
+      const tbody = document.querySelector("tbody");
+      const $ = (id) => document.getElementById(id);
+      const semLabel = (p) => `${p.tahun} ${p.semester === 1 ? "Ganjil" : "Genap"}`;
+      const today = () => {
+        const d = new Date();
+        return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}-${String(d.getDate()).padStart(2, "0")}`;
+      };
+      const fmtTgl = (s) => new Date(`${s}T00:00:00`).toLocaleDateString("id-ID", { weekday: "long", day: "numeric", month: "long", year: "numeric" });
+      const must = ({ data, error }, what) => {
+        if (error) throw new Error(friendlyError(error, what));
+        return data;
+      };
+
+      const M = { periode: null, jenis: [], bank: [], kelas: [], sesi: [] };
+      let myGuruId = null;
+      let rows = [];
+
+      const bankOf = (id) => M.bank.find((b) => b.id === id);
+      const jenisOf = (id) => M.jenis.find((j) => j.id === id);
+      const kelasNama = (ids) => (ids || []).map((id) => M.kelas.find((k) => k.id === id)?.nama).filter(Boolean);
+      const bisaUbah = (r) => isOp || r.dibuat_guru_id === myGuruId;
+
+      async function init() {
+        try {
+          if (!isOp) {
+            const { data: u } = await db.auth.getUser();
+            const p = must(await db.from("profil").select("guru_id").eq("id", u.user.id).maybeSingle(), "profil");
+            myGuruId = p?.guru_id;
+            if (!myGuruId) throw new Error("Akun ini belum terhubung ke data guru. Hubungi operator.");
+          }
+          const per = must(await db.from("periode").select("*").eq("aktif", true).maybeSingle(), "periode");
+          if (!per) throw new Error("Belum ada semester aktif. Operator perlu mengatur Tahun Pelajaran.");
+          M.periode = per;
+          const [jenis, kelas, sesi] = await Promise.all([
+            db.from("jenis_ujian").select("*").order("kode"),
+            db.from("kelas").select("id, nama, tingkat").order("tingkat").order("nama"),
+            db.from("sesi").select("id, nama, jam_mulai, jam_selesai").order("jam_mulai")
+          ]);
+          M.jenis = must(jenis, "jenis ujian");
+          M.kelas = must(kelas, "kelas");
+          M.sesi = must(sesi, "sesi");
+          $("fJenis").insertAdjacentHTML("beforeend", M.jenis.map((j) => `<option value="${j.id}">${esc(j.kode)} — ${esc(j.nama)}</option>`).join(""));
+          $("subtitle").textContent = isOp
+            ? `Semester aktif ${semLabel(per)}. Siswa mengerjakan pada jam sesinya masing-masing (menu Atur Ruang/Sesi).`
+            : `Semester aktif ${semLabel(per)}. Jadwal yang memakai bank soal Anda, dan ulangan yang Anda jadwalkan sendiri.`;
+          await load();
+        } catch (err) {
+          tbody.innerHTML = `<tr><td colspan="8"><div class="table-state">${esc(err.message)}</div></td></tr>`;
+          $("subtitle").textContent = "";
+        }
+      }
+
+      async function load() {
+        tbody.innerHTML = `<tr><td colspan="8"><div class="table-state">Memuat jadwal...</div></td></tr>`;
+        try {
+          const [bank, ujian] = await Promise.all([
+            db.from("bank_soal").select("id, kode, nama, status, tingkat, kelas_ids, guru_id, mapel(nama), guru(nama)").eq("periode_id", M.periode.id).order("kode"),
+            db.from("ujian").select("*").eq("periode_id", M.periode.id).order("tanggal").order("id")
+          ]);
+          M.bank = must(bank, "bank soal");
+          const semua = must(ujian, "jadwal");
+          // guru hanya melihat jadwal bank soalnya sendiri atau buatannya
+          rows = isOp ? semua : semua.filter((r) => r.dibuat_guru_id === myGuruId || bankOf(r.bank_soal_id)?.guru_id === myGuruId);
+          render();
+        } catch (err) {
+          tbody.innerHTML = `<tr><td colspan="8"><div class="table-state">${esc(err.message)}</div></td></tr>`;
+        }
+      }
+
+      function render() {
+        const q = $("q").value.trim().toLowerCase();
+        const fj = $("fJenis").value;
+        const fw = $("fWaktu").value;
+        const t = today();
+        const list = rows.filter((r) => {
+          const b = bankOf(r.bank_soal_id);
+          return (!fj || String(r.jenis_ujian_id) === fj) &&
+            (!fw || (fw === "depan" ? r.tanggal >= t : r.tanggal < t)) &&
+            (!q || `${b?.kode || ""} ${b?.nama || ""} ${b?.mapel?.nama || ""} ${b?.guru?.nama || ""}`.toLowerCase().includes(q));
+        });
+        if (fw === "lewat") list.reverse();
+        if (!list.length) {
+          tbody.innerHTML = `<tr><td colspan="8"><div class="table-state">${rows.length ? "Tidak ada jadwal yang cocok dengan filter." : "Belum ada jadwal ujian di semester ini. Klik <b>+ Jadwal</b> untuk membuat."}</div></td></tr>`;
+          $("foot").textContent = "";
+          return;
+        }
+        let tglSebelum = null;
+        tbody.innerHTML = list.map((r, i) => {
+          const b = bankOf(r.bank_soal_id);
+          const j = jenisOf(r.jenis_ujian_id);
+          const kn = kelasNama(r.kelas_ids);
+          const status = [
+            !r.aktif ? `<span class="badge badge-muted">Nonaktif</span>` : r.tanggal < t ? `<span class="badge badge-muted">Selesai</span>` : r.tanggal === t ? `<span class="badge badge-success">Hari ini</span>` : `<span class="badge badge-success">Terjadwal</span>`,
+            b && b.status !== "siap" ? `<span class="badge badge-warn" title="Bank soal harus berstatus Siap sebelum hari ujian">Soal masih draft</span>` : ""
+          ].filter(Boolean).join("<br>");
+          const tgl = (r.tanggal !== tglSebelum ? `<b>${esc(fmtTgl(r.tanggal))}</b>` : `<small style="color:var(--text-muted)">〃 hari yang sama</small>`) +
+            `<br><small style="color:var(--text-muted)">⏱ ${r.durasi_menit} menit</small>`;
+          tglSebelum = r.tanggal;
+          return `<tr>
+            <td class="col-no">${i + 1}</td>
+            <td>${tgl}</td>
+            <td>${b ? `<b class="mono">${esc(b.kode)}</b><br><small>${esc(b.mapel?.nama || "")}${isOp && b.guru ? ` · ${esc(b.guru.nama)}` : ""}</small>` : `<small style="color:var(--text-muted)">(bank soal guru lain)</small>`}</td>
+            <td>${j ? `<span class="badge badge-muted" title="${esc(j.nama)}">${esc(j.kode)}</span>` : "-"}${r.dibuat_guru_id ? `<br><small style="color:var(--text-muted)">dibuat guru</small>` : ""}</td>
+            <td>${kn.length ? esc(kn.join(", ")) : "-"}</td>
+            <td class="jd-opsi">${[
+              r.acak_soal || r.acak_opsi ? `<span title="Acak: ${[r.acak_soal && "urutan soal", r.acak_opsi && "pilihan jawaban"].filter(Boolean).join(" + ")}">🔀 Acak ${r.acak_soal && r.acak_opsi ? "soal+opsi" : r.acak_soal ? "soal" : "opsi"}</span>` : "",
+              r.pakai_token ? `<span title="Siswa perlu token untuk mulai">🔑 Token</span>` : "",
+              r.tampil_nilai ? `<span title="Nilai tampil ke siswa setelah selesai">📊 Nilai</span>` : ""
+            ].filter(Boolean).join("") || "-"}</td>
+            <td>${status}</td>
+            <td class="col-actions"><div class="row-actions">${bisaUbah(r)
+              ? `<button type="button" class="btn btn-sm btn-icon-edit" data-edit="${r.id}">Edit</button>
+                 <button type="button" class="btn btn-sm btn-icon-del" data-del="${r.id}">Hapus</button>`
+              : `<small style="color:var(--text-muted)">dari operator</small>`}</div></td>
+          </tr>`;
+        }).join("");
+        $("foot").textContent = `${list.length} jadwal`;
+      }
+
+      // ---------- Form ----------
+      const modal = createModal();
+      modal.el.querySelector(".modal").classList.add("modal-wide");
+
+      function openForm(row = null) {
+        const jenisBoleh = M.jenis.filter((j) => isOp || j.untuk_guru);
+        const bankBoleh = M.bank.filter((b) => isOp || b.guru_id === myGuruId);
+        modal.head.textContent = row ? "Edit Jadwal" : "Tambah Jadwal";
+        if (!jenisBoleh.length || !bankBoleh.length) {
+          modal.body.innerHTML = `<div class="info-box"><div>${!jenisBoleh.length
+            ? isOp ? "Belum ada <b>Jenis Ujian</b>. Tambahkan dulu di Data Ujian → Jenis Ujian."
+                   : "Operator belum mengizinkan jenis ujian apa pun untuk dijadwalkan guru (misalnya Ulangan Harian). Hubungi operator."
+            : "Belum ada <b>bank soal</b> di semester ini. Buat dulu di menu Bank Soal."}</div></div>`;
+          modal.foot.innerHTML = `<button type="button" class="btn btn-solid">Tutup</button>`;
+          modal.foot.querySelector("button").onclick = modal.close;
+          return modal.open();
+        }
+        const v = row || { jenis_ujian_id: jenisBoleh.length === 1 ? jenisBoleh[0].id : null, bank_soal_id: null, kelas_ids: [], tanggal: today(), durasi_menit: 90, acak_soal: true, acak_opsi: true, pakai_token: true, tampil_nilai: false, aktif: true };
+        const cek = (name, label, help) => `<label class="jd-cek"><input type="checkbox" name="${name}" ${v[name] ? "checked" : ""} /> <span>${label}${help ? `<small>${help}</small>` : ""}</span></label>`;
+        modal.body.innerHTML = `<form novalidate class="jd-form">
+          <div class="field"><label for="jJenis">Jenis ujian <span class="req">*</span></label>
+            <select class="field-input" id="jJenis"><option value="">— Pilih —</option>${jenisBoleh.map((j) => `<option value="${j.id}" ${j.id === v.jenis_ujian_id ? "selected" : ""}>${esc(j.kode)} — ${esc(j.nama)}</option>`).join("")}</select></div>
+          <div class="field"><label for="jBank">Bank soal <span class="req">*</span></label>
+            <select class="field-input" id="jBank"><option value="">— Pilih —</option>${bankBoleh.map((b) => `<option value="${b.id}" ${b.id === v.bank_soal_id ? "selected" : ""}>${esc(b.kode)} — ${esc(b.mapel?.nama || "")}${isOp && b.guru ? ` (${esc(b.guru.nama)})` : ""}${b.status !== "siap" ? " · draft" : ""}</option>`).join("")}</select>
+            <small id="jBankInfo"></small></div>
+          <div class="field jd-full"><label>Kelas peserta <span class="req">*</span></label><div id="jKelas"></div>
+            <small>Otomatis diisi kelas sasaran bank soal. Siswa mengerjakan di ruang &amp; sesi masing-masing.</small></div>
+          <div class="field"><label for="jTgl">Tanggal <span class="req">*</span></label><input class="field-input" type="date" id="jTgl" value="${esc(v.tanggal)}" /></div>
+          <div class="field"><label for="jDur">Durasi (menit) <span class="req">*</span></label><input class="field-input" type="number" id="jDur" min="5" max="600" value="${v.durasi_menit}" />
+            <small id="jDurInfo"></small></div>
+          <div class="jd-full jd-cek-grid">
+            ${cek("acak_soal", "Acak urutan soal", "Tiap siswa mendapat urutan soal berbeda")}
+            ${cek("acak_opsi", "Acak pilihan jawaban", "Urutan A–E diacak per siswa")}
+            ${cek("pakai_token", "Pakai token", "Siswa harus memasukkan token dari pengawas")}
+            ${cek("tampil_nilai", "Tampilkan nilai ke siswa", "Nilai muncul setelah siswa selesai")}
+            ${cek("aktif", "Jadwal aktif", "Nonaktif = disimpan tapi belum bisa dikerjakan")}
+          </div>
+          <div class="form-error jd-full" role="alert"></div>
+        </form>`;
+        modal.foot.innerHTML = `<button type="button" class="btn btn-ghost" data-act="cancel">Batal</button>
+          <button type="button" class="btn btn-solid" data-act="save">Simpan</button>`;
+        const f = modal.body;
+        const err = f.querySelector(".form-error");
+        let ms = null;
+        const isiKelas = (keep) => {
+          const b = bankOf(Number(f.querySelector("#jBank").value));
+          const info = f.querySelector("#jBankInfo");
+          if (!b) {
+            f.querySelector("#jKelas").innerHTML = `<small style="color:var(--text-muted)">Pilih bank soal dulu.</small>`;
+            ms = null;
+            info.textContent = "";
+            return;
+          }
+          // operator boleh memilih kelas lain setingkat; guru hanya kelas sasaran bank soal
+          const opsi = (isOp ? M.kelas.filter((k) => k.tingkat === b.tingkat || b.kelas_ids.includes(k.id)) : M.kelas.filter((k) => b.kelas_ids.includes(k.id)))
+            .map((k) => ({ value: k.id, label: k.nama }));
+          ms = CBT_MULTI.create(f.querySelector("#jKelas"), { options: opsi, value: keep || b.kelas_ids, placeholder: "Pilih kelas..." });
+          info.innerHTML = b.status === "siap"
+            ? `<span style="color:#15803d">Bank soal berstatus Siap.</span>`
+            : `<span style="color:#b45309">Bank soal masih Draft: pastikan sudah Siap sebelum hari ujian.</span>`;
+        };
+        const cekDurasi = () => {
+          const d = Number(f.querySelector("#jDur").value);
+          const pendek = M.sesi.filter((s) => {
+            const [h1, m1] = String(s.jam_mulai).split(":").map(Number);
+            const [h2, m2] = String(s.jam_selesai).split(":").map(Number);
+            return h2 * 60 + m2 - (h1 * 60 + m1) < d;
+          });
+          f.querySelector("#jDurInfo").innerHTML = pendek.length
+            ? `<span style="color:#b45309">Lebih lama dari ${esc(pendek.map((s) => s.nama).join(", "))}.</span>` : "";
+        };
+        f.querySelector("#jBank").onchange = () => isiKelas(null);
+        f.querySelector("#jDur").oninput = cekDurasi;
+        isiKelas(row ? row.kelas_ids : null);
+        cekDurasi();
+        modal.foot.querySelector('[data-act="cancel"]').onclick = modal.close;
+        modal.foot.querySelector('[data-act="save"]').onclick = async (ev) => {
+          const showErr = (m) => {
+            err.textContent = m;
+            err.classList.toggle("show", Boolean(m));
+          };
+          showErr("");
+          const payload = {
+            jenis_ujian_id: Number(f.querySelector("#jJenis").value) || null,
+            bank_soal_id: Number(f.querySelector("#jBank").value) || null,
+            kelas_ids: ms ? ms.get().map(Number) : [],
+            tanggal: f.querySelector("#jTgl").value,
+            durasi_menit: Number(f.querySelector("#jDur").value),
+            ...Object.fromEntries(["acak_soal", "acak_opsi", "pakai_token", "tampil_nilai", "aktif"].map((n) => [n, f.querySelector(`[name=${n}]`).checked]))
+          };
+          if (!payload.jenis_ujian_id) return showErr("Pilih jenis ujian.");
+          if (!payload.bank_soal_id) return showErr("Pilih bank soal.");
+          if (!payload.kelas_ids.length) return showErr("Pilih minimal satu kelas peserta.");
+          if (!payload.tanggal) return showErr("Isi tanggal ujian.");
+          if (!(payload.durasi_menit >= 5 && payload.durasi_menit <= 600)) return showErr("Durasi antara 5 sampai 600 menit.");
+          if (!row && payload.tanggal < today()) {
+            const ok = await confirmDialog({ title: "Tanggal sudah lewat", message: "Tanggal ujian sebelum hari ini. Tetap simpan?", okText: "Tetap simpan", danger: false });
+            if (!ok) return;
+          }
+          // kelas yang sudah punya ujian mapel yang sama di hari itu
+          const bentrok = rows.filter((r) => r.id !== row?.id && r.tanggal === payload.tanggal && r.bank_soal_id === payload.bank_soal_id && r.kelas_ids.some((k) => payload.kelas_ids.includes(k)));
+          if (bentrok.length) return showErr("Bank soal ini sudah dijadwalkan di tanggal yang sama untuk sebagian kelas tersebut.");
+          ev.target.disabled = true;
+          const res = row
+            ? await db.from("ujian").update(payload).eq("id", row.id)
+            : await db.from("ujian").insert({ ...payload, periode_id: M.periode.id, dibuat_guru_id: isOp ? null : myGuruId });
+          ev.target.disabled = false;
+          if (res.error) {
+            const m = res.error.code === "42501" ? "Tidak diizinkan: jenis ujian atau kelas ini tidak boleh dijadwalkan guru." : friendlyError(res.error, "jadwal");
+            return showErr(m);
+          }
+          modal.close();
+          toast(row ? "Jadwal diperbarui." : "Jadwal ditambahkan.");
+          load();
+        };
+        modal.open();
+      }
+
+      async function hapus(r) {
+        const b = bankOf(r.bank_soal_id);
+        const ok = await confirmDialog({
+          title: "Hapus jadwal?",
+          message: `Jadwal <b>${esc(b?.kode || "")}</b> tanggal ${esc(fmtTgl(r.tanggal))} akan dihapus. Bank soalnya tidak ikut terhapus.`
+        });
+        if (!ok) return;
+        const { error } = await db.from("ujian").delete().eq("id", r.id);
+        if (error) return toast(error.code === "23503" ? "Tidak bisa dihapus: jadwal ini sudah punya hasil ujian siswa. Nonaktifkan saja." : friendlyError(error, "jadwal"), true);
+        toast("Jadwal dihapus.");
+        load();
+      }
+
+      tbody.addEventListener("click", (e) => {
+        const ed = e.target.closest("[data-edit]");
+        const de = e.target.closest("[data-del]");
+        const r = rows.find((x) => String(x.id) === (ed || de)?.dataset[ed ? "edit" : "del"]);
+        if (!r) return;
+        ed ? openForm(r) : hapus(r);
+      });
+      $("addBtn").onclick = () => openForm();
+      $("reloadBtn").onclick = load;
+      $("q").addEventListener("input", render);
+      ["fJenis", "fWaktu"].forEach((id) => $(id).addEventListener("change", render));
+      init();
+    })();
+  </script>
+</body>
+</html>

@@ -8,7 +8,7 @@
   <link rel="preconnect" href="https://fonts.googleapis.com" />
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
   <link href="https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:wght@400;500;600;700;800&display=swap" rel="stylesheet" />
-  <link rel="stylesheet" href="/assets/app.css?v=11" />
+  <link rel="stylesheet" href="/assets/app.css?v=12" />
 </head>
 <body data-roles="operator" data-page-title="Jenis Ujian">
   <main class="content" id="page"></main>
@@ -23,16 +23,18 @@
       el: document.getElementById("page"),
       table: "jenis_ujian",
       title: "Jenis Ujian",
-      subtitle: "Macam-macam ujian yang dijadwalkan, misalnya PH, PTS, PAS, PAT, UM.",
+      subtitle: "Macam-macam ujian, misalnya UH, PTS, PAS, PAT. Jenis yang dicentang "dipakai guru" bisa dijadwalkan guru sendiri.",
       entity: "jenis ujian",
       order: [["kode", true]],
       columns: [
         { label: "Kode", value: (r) => r.kode },
-        { label: "Nama Jenis Ujian", value: (r) => r.nama }
+        { label: "Nama Jenis Ujian", value: (r) => r.nama },
+        { label: "Dipakai guru", html: (r) => (r.untuk_guru ? `<span class="badge badge-success">Boleh</span>` : `<span class="badge badge-muted">Operator saja</span>`) }
       ],
       fields: [
         { name: "kode", label: "Kode", required: true, uppercase: true, placeholder: "PTS" },
-        { name: "nama", label: "Nama Jenis Ujian", required: true, placeholder: "Penilaian Tengah Semester" }
+        { name: "nama", label: "Nama Jenis Ujian", required: true, placeholder: "Penilaian Tengah Semester" },
+        { name: "untuk_guru", label: "Guru boleh menjadwalkan sendiri (misalnya Ulangan Harian)", type: "checkbox" }
       ],
       search: (r) => `${r.kode} ${r.nama}`
     });

@@ -2153,7 +2153,7 @@ body.dark .badge-warn { color: #fbbf24; }
 .kop-logo img { max-width: 100%; max-height: 100%; }
 .kop-teks { flex: 1; text-align: center; }
 .kop-atas { font-size: 10.5pt; font-weight: 700; letter-spacing: 0.5px; }
-.kop-nama { font-size: 16pt; font-weight: 800; letter-spacing: 0.5px; text-transform: uppercase; }
+.kop-nama { font-size: 16pt; font-weight: 700; letter-spacing: 1px; text-transform: uppercase; }
 .kop-info { font-size: 8.5pt; }
 .kop.kop-kecil { gap: 6px; border-bottom-width: 2px; padding-bottom: 3px; margin-bottom: 4px; }
 .kop-kecil .kop-logo { width: 10mm; height: 10mm; }

@@ -2269,3 +2269,24 @@ body.dark .an-kunci td { background: rgba(22, 163, 74, 0.15); }
 .an-bar { display: inline-block; width: 90px; height: 8px; border-radius: 4px; background: var(--surface-soft); margin-right: 8px; vertical-align: middle; overflow: hidden; }
 .an-bar span { display: block; height: 100%; background: var(--primary); }
 .an-saran { margin: 6px 0 0 18px; }
+
+/* ---- Rekap Nilai ---- */
+.rk-kkm { display: flex; align-items: center; gap: 6px; font-size: 0.82rem; font-weight: 700; color: var(--text-muted); }
+.rk-kkm .field-input { width: 72px; padding: 7px 8px; }
+.rk-tab th.rk-m, .rk-tab td.rk-c { text-align: center; }
+.rk-tab th.rk-m small { display: block; font-size: 0.65rem; font-weight: 600; opacity: 0.75; }
+.rk-tab td.rk-nama { min-width: 180px; white-space: normal; }
+.rk-tab td.rk-nol { color: var(--text-muted); }
+.rk-tab td.rk-kurang { color: var(--danger); font-weight: 700; }
+.rk-tab tfoot td { font-weight: 700; background: var(--surface-soft); border-top: 1px solid var(--border); }
+.rk-tab tfoot .rk-foot-l { text-align: right; }
+.rk-ket { padding: 10px 18px 16px; margin: 0; font-size: 0.78rem; color: var(--text-muted); line-height: 1.6; }
+.cetak-sheet.rk-sheet { width: 297mm; min-height: 210mm; padding: 10mm 12mm; }
+.rk-doc { font-size: 8.5pt; }
+.rk-doc th, .rk-doc td { padding: 2px 4px; }
+.rk-doc tfoot td { font-weight: 700; }
+.rk-legend { display: flex; flex-wrap: wrap; gap: 2px 14px; font-size: 7.5pt; margin-top: 6px; }
+.rk-tab td.rk-nol b { font-weight: 500; }
+.rk-doc .w-s { width: 9mm; }
+.rk-doc .w-nisn { width: 24mm; }
+.rk-doc .w-m { width: 14mm; }

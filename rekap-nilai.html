@@ -1,0 +1,336 @@
+<!DOCTYPE html>
+<html lang="id">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
+  <meta name="theme-color" content="#0f766e" id="themeColorMeta" />
+  <title>Rekap Nilai — CBT MA Al-Irfaniyyah</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:wght@400;500;600;700;800&display=swap" rel="stylesheet" />
+  <link rel="stylesheet" href="/assets/app.css?v=19" />
+  <style>@media print { @page { size: A4 landscape; margin: 0; } }</style>
+</head>
+<body data-roles="operator,guru" data-page-title="Rekap Nilai">
+  <main class="content">
+    <section class="page-card">
+      <div class="page-card-head">
+        <div>
+          <h2>Rekap Nilai</h2>
+          <p id="subtitle">Memuat...</p>
+        </div>
+        <div class="toolbar">
+          <select class="field-input filter-select" id="fPeriode" aria-label="Semester"></select>
+          <select class="field-input filter-select" id="fJenis" aria-label="Jenis ujian"></select>
+          <select class="field-input filter-select" id="fKelas" aria-label="Kelas"></select>
+          <button type="button" class="btn btn-ghost" id="reloadBtn" title="Muat ulang">↻</button>
+        </div>
+      </div>
+      <div class="toolbar st-filter">
+        <input type="search" class="search-input" id="q" placeholder="Cari nama / NISN..." aria-label="Cari" />
+        <select class="field-input filter-select" id="fUrut" aria-label="Urutan">
+          <option value="nama">Urut nama</option>
+          <option value="peringkat">Urut peringkat</option>
+        </select>
+        <label class="rk-kkm" title="Nilai di bawah KKM diberi warna merah">KKM <input type="number" class="field-input" id="kkm" min="0" max="100" step="1" /></label>
+        <span class="hs-grow"></span>
+        <button type="button" class="btn btn-ghost" id="xlsBtn">⬇️ Excel</button>
+        <button type="button" class="btn btn-ghost" id="xlsAllBtn" hidden title="Satu file Excel, satu sheet per kelas">⬇️ Excel semua kelas</button>
+        <button type="button" class="btn btn-solid" id="printBtn">🖨️ Cetak</button>
+      </div>
+      <div id="ringkas" class="st-ringkas"></div>
+      <div class="data-table-wrap">
+        <table class="data-table rk-tab">
+          <thead id="thead"></thead>
+          <tbody id="tbody"><tr><td class="table-state">Memuat data...</td></tr></tbody>
+          <tfoot id="tfoot"></tfoot>
+        </table>
+      </div>
+      <p class="rk-ket" id="ket"></p>
+    </section>
+  </main>
+  <div id="printRoot"></div>
+
+  <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
+  <script src="/supabase-config.js"></script>
+  <script src="/supabase-client.js"></script>
+  <script src="/layout.js?v=8"></script>
+  <script src="/assets/crud.js?v=7"></script>
+  <script src="/assets/ujian.js?v=1"></script>
+  <script src="/assets/kop.js?v=1"></script>
+  <script>
+    (() => {
+      if (!window.CBT_LAYOUT?.pageAllowed) return;
+      const db = CBT_AUTH.db;
+      const { toast, esc } = CBT_CRUD;
+      const U = CBT_UJIAN;
+      const isOp = CBT_LAYOUT.role === "operator";
+      const $ = (id) => document.getElementById(id);
+      const tbody = $("tbody");
+      const LS = { jenis: "cbt_rekap_jenis", kelas: "cbt_rekap_kelas", kkm: "cbt_rekap_kkm" };
+      let P = [], J = [], K = [];
+      let R = null; // hasil rekap_nilai
+      let sekolah = null;
+
+      const fmtN = (v) => (v == null ? "" : Number(v).toLocaleString("id-ID", { minimumFractionDigits: 0, maximumFractionDigits: 2 }));
+      const kkm = () => { const v = Number($("kkm").value); return $("kkm").value !== "" && Number.isFinite(v) ? v : null; };
+      const errMsg = (e) => (/function|schema cache/i.test(e?.message || "") ? "Fitur Rekap Nilai belum aktif di database (migrasi 018)." : e?.message || "Terjadi kesalahan.");
+      const kosong = (msg) => {
+        R = null;
+        $("thead").innerHTML = $("tfoot").innerHTML = $("ringkas").innerHTML = $("ket").innerHTML = "";
+        tbody.innerHTML = `<tr><td class="table-state">${esc(msg)}</td></tr>`;
+      };
+
+      async function load() {
+        try {
+          const [per, jen] = await Promise.all([
+            db.from("periode").select("*").order("tahun", { ascending: false }).order("semester", { ascending: false }),
+            db.from("jenis_ujian").select("id, kode, nama").order("id")
+          ]);
+          P = U.must(per, "semester");
+          J = U.must(jen, "jenis ujian");
+          if (!P.length) throw new Error("Belum ada semester. Atur dulu di Data Umum → Tahun Pelajaran.");
+          if (!J.length) throw new Error("Belum ada jenis ujian. Atur dulu di Data Ujian → Jenis Ujian.");
+          const ap = $("fPeriode").value || P.find((p) => p.aktif)?.id || P[0].id;
+          $("fPeriode").innerHTML = P.map((p) => `<option value="${p.id}">${esc(U.semLabel(p))}${p.aktif ? " (aktif)" : ""}</option>`).join("");
+          $("fPeriode").value = ap;
+          const aj = $("fJenis").value || localStorage.getItem(LS.jenis);
+          $("fJenis").innerHTML = J.map((j) => `<option value="${j.id}">${esc(j.nama)}</option>`).join("");
+          if (aj && J.some((j) => String(j.id) === String(aj))) $("fJenis").value = aj;
+          $("subtitle").textContent = isOp
+            ? "Nilai akhir semua mapel per kelas. Mapel dengan beberapa jadwal (mis. beberapa ulangan harian) dirata-rata."
+            : "Wali kelas melihat semua mapel kelasnya; guru lain hanya mapel dari bank soal miliknya.";
+          $("xlsAllBtn").hidden = !isOp;
+          sekolah = await CBT_KOP.load(db).catch(() => ({ nama: "" }));
+          await muatKelas();
+        } catch (err) {
+          $("subtitle").textContent = "";
+          kosong(err.message);
+        }
+      }
+
+      async function muatKelas() {
+        const pid = Number($("fPeriode").value), jid = Number($("fJenis").value);
+        const { data, error } = await db.rpc("rekap_kelas", { p_periode_id: pid, p_jenis_ujian_id: jid });
+        if (error) return kosong(errMsg(error));
+        K = data || [];
+        const ak = $("fKelas").value || localStorage.getItem(LS.kelas);
+        $("fKelas").innerHTML = K.length
+          ? K.map((k) => `<option value="${k.id}">${esc(k.nama)}${k.wali ? " (wali kelas)" : ""}</option>`).join("")
+          : `<option value="">Tidak ada kelas</option>`;
+        if (ak && K.some((k) => String(k.id) === String(ak))) $("fKelas").value = ak;
+        else if (K.some((k) => k.wali)) $("fKelas").value = K.find((k) => k.wali).id;
+        await muat();
+      }
+
+      async function ambil(kelasId) {
+        const { data, error } = await db.rpc("rekap_nilai", {
+          p_periode_id: Number($("fPeriode").value), p_jenis_ujian_id: Number($("fJenis").value), p_kelas_id: kelasId
+        });
+        if (error) throw new Error(errMsg(error));
+        return olah(data);
+      }
+
+      async function muat() {
+        const kid = Number($("fKelas").value);
+        if (!kid) return kosong(isOp ? "Belum ada kelas." : "Belum ada kelas yang bisa Anda lihat untuk jenis ujian ini (bukan wali kelas, dan belum ada jadwal dari bank soal Anda).");
+        tbody.innerHTML = `<tr><td class="table-state">Memuat data...</td></tr>`;
+        try {
+          const d = await ambil(kid);
+          if (Number($("fKelas").value) !== kid) return;
+          R = d;
+          render();
+        } catch (err) {
+          kosong(err.message);
+        }
+      }
+
+      // jumlah, rata-rata, peringkat (hanya siswa yang nilainya lengkap di semua mapel)
+      function olah(d) {
+        const M = d.mapel;
+        d.siswa.forEach((s) => {
+          const vals = M.map((m) => s.n[m.id]?.v).filter((v) => v != null).map(Number);
+          s.jumlah = vals.length ? vals.reduce((a, b) => a + b, 0) : null;
+          s.rata = vals.length ? s.jumlah / vals.length : null;
+          s.lengkap = M.length > 0 && vals.length === M.length;
+          s.essay = M.some((m) => s.n[m.id]?.e > 0);
+        });
+        const urut = d.siswa.filter((s) => s.lengkap).sort((a, b) => b.jumlah - a.jumlah);
+        urut.forEach((s, i) => { s.rank = i > 0 && Math.abs(urut[i - 1].jumlah - s.jumlah) < 1e-9 ? urut[i - 1].rank : i + 1; });
+        d.siswa.forEach((s) => { if (!s.lengkap) s.rank = null; });
+        d.stat = M.map((m) => {
+          const v = d.siswa.map((s) => s.n[m.id]?.v).filter((x) => x != null).map(Number);
+          return {
+            n: v.length,
+            rata: v.length ? v.reduce((a, b) => a + b, 0) / v.length : null,
+            max: v.length ? Math.max(...v) : null,
+            min: v.length ? Math.min(...v) : null,
+            v
+          };
+        });
+        return d;
+      }
+
+      function filtered() {
+        const q = $("q").value.trim().toLowerCase();
+        const list = R.siswa.filter((s) => !q || s.nama.toLowerCase().includes(q) || String(s.nisn || "").includes(q));
+        if ($("fUrut").value === "peringkat") list.sort((a, b) => (a.rank ?? 1e9) - (b.rank ?? 1e9) || a.nama.localeCompare(b.nama));
+        return list;
+      }
+
+      function sel(c, opt = {}) {
+        if (!c) return { t: "-", cls: "rk-nol", tip: "Belum ujian" };
+        if (c.v == null && c.m > 0) return { t: "⏳", cls: "rk-nol", tip: "Sedang mengerjakan" };
+        if (c.v == null && c.e > 0) return { t: "✍️", cls: "rk-nol", tip: "Menunggu nilai essay" };
+        if (c.v == null) return { t: "-", cls: "rk-nol", tip: "Belum ujian" };
+        const k = kkm();
+        const tip = [c.j > 1 ? `Rata-rata dari ${c.j} jadwal` : "", c.e > 0 ? `${c.e} jadwal lain masih menunggu nilai essay` : ""].filter(Boolean).join("; ");
+        return { t: fmtN(c.v) + (c.e > 0 ? "*" : ""), cls: k != null && Number(c.v) < k ? "rk-kurang" : "", tip };
+      }
+
+      function render() {
+        if (!R) return;
+        const M = R.mapel, k = kkm();
+        const nKol = 6 + M.length;
+        $("thead").innerHTML = `<tr>
+          <th class="col-no">No</th><th>NISN</th><th class="rk-nama">Nama</th><th>L/P</th>
+          ${M.map((m) => `<th class="rk-m" title="${esc(m.nama)}${m.jadwal > 1 ? ` — rata-rata ${m.jadwal} jadwal` : ""}">${esc(m.kode)}${m.jadwal > 1 ? `<small>×${m.jadwal}</small>` : ""}</th>`).join("")}
+          <th class="rk-m">Jumlah</th><th class="rk-m">Rata-rata</th><th class="rk-m">Peringkat</th></tr>`;
+        const essay = R.siswa.filter((s) => s.essay).length;
+        const rataKelas = R.siswa.filter((s) => s.lengkap);
+        $("ringkas").innerHTML = `
+          <span class="st-chip">${R.siswa.length} siswa</span>
+          <span class="st-chip">${M.length} mapel</span>
+          ${R.kelas.wali ? `<span class="st-chip">Wali kelas: <b>${esc(R.kelas.wali)}</b></span>` : ""}
+          ${rataKelas.length ? `<span class="st-chip">Rata-rata kelas <b>${fmtN(rataKelas.reduce((a, s) => a + s.rata, 0) / rataKelas.length)}</b></span>` : ""}
+          ${essay ? `<span class="st-chip st-kerja">✍️ ${essay} siswa masih menunggu nilai essay</span>` : ""}
+          ${R.akses === "guru" ? `<span class="st-chip st-kerja">Hanya mapel dari bank soal Anda</span>` : ""}`;
+        if (!M.length) {
+          tbody.innerHTML = `<tr><td colspan="${nKol}" class="table-state">Belum ada jadwal ${esc(J.find((j) => String(j.id) === $("fJenis").value)?.nama || "")} untuk kelas ini di semester ini.</td></tr>`;
+          $("tfoot").innerHTML = $("ket").innerHTML = "";
+          return;
+        }
+        const list = filtered();
+        tbody.innerHTML = list.length ? list.map((s, i) => `<tr>
+            <td class="col-no">${i + 1}</td>
+            <td class="mono">${esc(s.nisn || "-")}</td>
+            <td class="rk-nama"><b>${esc(s.nama)}</b></td>
+            <td class="rk-c">${esc(s.jk || "")}</td>
+            ${M.map((m) => { const c = sel(s.n[m.id]); return `<td class="rk-c ${c.cls}" ${c.tip ? `title="${esc(c.tip)}"` : ""}>${c.t}</td>`; }).join("")}
+            ${(() => { const tip = !s.lengkap && s.rata != null ? ` rk-nol" title="Belum lengkap: dihitung dari ${M.filter((m) => s.n[m.id]?.v != null).length} dari ${M.length} mapel` : ""; return `<td class="rk-c${tip}">${s.jumlah != null ? fmtN(s.jumlah) : "-"}</td>
+            <td class="rk-c${tip}"><b>${s.rata != null ? fmtN(s.rata) : "-"}</b></td>`; })()}
+            <td class="rk-c" ${s.rank == null && s.rata != null ? `title="Belum dapat peringkat: nilai belum lengkap di semua mapel"` : ""}>${s.rank != null ? `<b>${s.rank}</b>` : "-"}</td>
+          </tr>`).join("") : `<tr><td colspan="${nKol}" class="table-state">${R.siswa.length ? "Tidak ada siswa yang cocok." : "Belum ada siswa di kelas ini."}</td></tr>`;
+        const baris = (label, f) => `<tr><td colspan="4" class="rk-foot-l">${label}</td>${R.stat.map((st) => `<td class="rk-c">${f(st)}</td>`).join("")}<td colspan="3"></td></tr>`;
+        $("tfoot").innerHTML = baris("Rata-rata", (st) => fmtN(st.rata) || "-") + baris("Tertinggi", (st) => fmtN(st.max) || "-") + baris("Terendah", (st) => fmtN(st.min) || "-")
+          + (k != null ? baris(`Di bawah KKM ${fmtN(k)}`, (st) => (st.n ? st.v.filter((v) => v < k).length : "-")) : "");
+        $("ket").innerHTML = `Keterangan: <b>-</b> belum ujian · <b>⏳</b> sedang mengerjakan · <b>✍️</b> menunggu nilai essay · <b>*</b> sebagian jadwal masih menunggu nilai essay · <b>×2</b> = rata-rata dari 2 jadwal.
+          Peringkat dari jumlah nilai, hanya untuk siswa yang nilainya lengkap di semua mapel (jumlah &amp; rata-rata abu-abu = belum lengkap).`;
+      }
+
+      // ---------- Excel ----------
+      let xlsxPromise = null;
+      const loadXlsx = () => (xlsxPromise ||= new Promise((resolve, reject) => {
+        const s = document.createElement("script");
+        s.src = "https://cdn.sheetjs.com/xlsx-0.20.3/package/dist/xlsx.full.min.js";
+        s.onload = () => resolve(window.XLSX);
+        s.onerror = () => { xlsxPromise = null; reject(new Error("Gagal memuat modul Excel. Periksa koneksi internet.")); };
+        document.head.appendChild(s);
+      }));
+      const judul = () => {
+        const p = P.find((x) => String(x.id) === $("fPeriode").value), j = J.find((x) => String(x.id) === $("fJenis").value);
+        return { jenis: j?.nama || "", sem: p ? `Semester ${p.semester === 1 ? "Ganjil" : "Genap"} ${p.tahun}` : "" };
+      };
+      function sheet(XLSX, d, urutPeringkat) {
+        const t = judul();
+        const list = [...d.siswa];
+        if (urutPeringkat) list.sort((a, b) => (a.rank ?? 1e9) - (b.rank ?? 1e9) || a.nama.localeCompare(b.nama));
+        const head = ["No", "NISN", "Nama", "L/P", ...d.mapel.map((m) => m.nama), "Jumlah", "Rata-rata", "Peringkat"];
+        const nilai = (c) => (!c ? "" : c.v != null ? Number(c.v) : c.m > 0 ? "mengerjakan" : c.e > 0 ? "menunggu essay" : "");
+        const rows = list.map((s, i) => [i + 1, s.nisn || "", s.nama, s.jk || "", ...d.mapel.map((m) => nilai(s.n[m.id])),
+          s.jumlah != null ? Math.round(s.jumlah * 100) / 100 : "", s.rata != null ? Math.round(s.rata * 100) / 100 : "", s.rank ?? ""]);
+        const r2 = (v) => (v == null ? "" : Math.round(v * 100) / 100);
+        const foot = [["", "", "Rata-rata", "", ...d.stat.map((st) => r2(st.rata))], ["", "", "Tertinggi", "", ...d.stat.map((st) => r2(st.max))], ["", "", "Terendah", "", ...d.stat.map((st) => r2(st.min))]];
+        const ws = XLSX.utils.aoa_to_sheet([
+          [`Rekap Nilai ${t.jenis}`], [`${t.sem} · Kelas ${d.kelas.nama}${d.kelas.wali ? ` · Wali kelas: ${d.kelas.wali}` : ""}`], [],
+          head, ...rows, [], ...foot
+        ]);
+        ws["!cols"] = [{ wch: 5 }, { wch: 13 }, { wch: 30 }, { wch: 5 }, ...d.mapel.map((m) => ({ wch: Math.max(9, Math.min(18, m.nama.length)) })), { wch: 9 }, { wch: 10 }, { wch: 10 }];
+        return ws;
+      }
+      const namaFile = (s) => s.replace(/[^\w.-]+/g, "-").replace(/-+/g, "-");
+      $("xlsBtn").onclick = async () => {
+        if (!R) return;
+        try {
+          const XLSX = await loadXlsx();
+          const wb = XLSX.utils.book_new();
+          XLSX.utils.book_append_sheet(wb, sheet(XLSX, R, $("fUrut").value === "peringkat"), R.kelas.nama.slice(0, 31).replace(/[\\/?*[\]:]/g, "-"));
+          XLSX.writeFile(wb, namaFile(`rekap-${judul().jenis}-${R.kelas.nama}.xlsx`));
+        } catch (err) { toast(err.message, true); }
+      };
+      $("xlsAllBtn").onclick = async (ev) => {
+        if (!K.length) return;
+        const btn = ev.currentTarget;
+        btn.disabled = true;
+        try {
+          const XLSX = await loadXlsx();
+          const wb = XLSX.utils.book_new();
+          const dipakai = new Set();
+          let isi = 0;
+          for (const [i, k] of K.entries()) {
+            btn.textContent = `⏳ ${i + 1}/${K.length}`;
+            const d = await ambil(k.id);
+            if (!d.mapel.length) continue;
+            let nm = k.nama.replace(/[\\/?*[\]:]/g, "-").slice(0, 31) || `Kelas ${k.id}`;
+            for (let n = 2; dipakai.has(nm.toLowerCase()); n++) nm = `${k.nama.slice(0, 27)} (${n})`;
+            dipakai.add(nm.toLowerCase());
+            XLSX.utils.book_append_sheet(wb, sheet(XLSX, d, $("fUrut").value === "peringkat"), nm);
+            isi++;
+          }
+          if (!isi) toast("Belum ada nilai untuk jenis ujian ini di kelas mana pun.", true);
+          else XLSX.writeFile(wb, namaFile(`rekap-${judul().jenis}-semua-kelas.xlsx`));
+        } catch (err) { toast(err.message, true); }
+        btn.disabled = false;
+        btn.textContent = "⬇️ Excel semua kelas";
+      };
+
+      // ---------- Cetak ----------
+      $("printBtn").onclick = () => {
+        if (!R || !R.mapel.length) return toast("Belum ada nilai untuk dicetak.", true);
+        const t = judul(), d = R, s = sekolah || {};
+        const list = $("fUrut").value === "peringkat" ? filtered() : [...d.siswa];
+        const tgl = new Date().toLocaleDateString("id-ID", { day: "numeric", month: "long", year: "numeric", timeZone: "Asia/Jakarta" });
+        const ttd = (jab, nama, nip, kota) => `<div class="ttd">${kota ? `${esc(s.kota || "")}${s.kota ? ", " : ""}${esc(tgl)}` : "&nbsp;"}<br>${jab},
+          <div class="ttd-ruang"></div><b>${esc(nama || "...............................")}</b>${nip ? `<br>NIP. ${esc(nip)}` : ""}</div>`;
+        const c = (x) => { const r = sel(x); return r.t === "⏳" || r.t === "✍️" ? "" : r.t === "-" ? "" : r.t; };
+        $("printRoot").innerHTML = `<div class="cetak-sheet rk-sheet">${CBT_KOP.html(s, { kecil: true })}
+          <div class="doc-judul">REKAP NILAI ${esc(t.jenis.toUpperCase())}<br><small>${esc(t.sem)} · Kelas ${esc(d.kelas.nama)}</small></div>
+          <table class="doc-tab rk-doc"><thead><tr><th class="w-s">No</th><th class="w-nisn">NISN</th><th>Nama</th><th class="w-s">L/P</th>
+            ${d.mapel.map((m) => `<th class="w-m">${esc(m.kode)}</th>`).join("")}<th class="w-m">Jml</th><th class="w-m">Rata²</th><th class="w-m">Rank</th></tr></thead>
+          <tbody>${list.map((x, i) => `<tr><td class="c">${i + 1}</td><td class="c">${esc(x.nisn || "")}</td><td>${esc(x.nama)}</td><td class="c">${esc(x.jk || "")}</td>
+            ${d.mapel.map((m) => `<td class="c">${c(x.n[m.id])}</td>`).join("")}
+            <td class="c">${x.jumlah != null ? fmtN(x.jumlah) : ""}</td><td class="c">${x.rata != null ? fmtN(x.rata) : ""}</td><td class="c">${x.rank ?? ""}</td></tr>`).join("")}</tbody>
+          <tfoot><tr><td colspan="4"><b>Rata-rata</b></td>${d.stat.map((st) => `<td class="c">${fmtN(st.rata)}</td>`).join("")}<td colspan="3"></td></tr></tfoot></table>
+          <div class="rk-legend">${d.mapel.map((m) => `<span><b>${esc(m.kode)}</b> = ${esc(m.nama)}</span>`).join("")}</div>
+          <div class="doc-foot">${ttd("Kepala Madrasah", s.kepala_nama, s.kepala_nip, false)}${ttd("Wali Kelas", d.kelas.wali, d.kelas.wali_nip, true)}</div>
+        </div>`;
+        document.body.classList.add("cetak-mode");
+        setTimeout(() => window.print(), 50);
+      };
+      window.addEventListener("afterprint", () => {
+        document.body.classList.remove("cetak-mode");
+        $("printRoot").innerHTML = "";
+      });
+
+      $("kkm").value = localStorage.getItem(LS.kkm) ?? "75";
+      $("kkm").addEventListener("input", () => { localStorage.setItem(LS.kkm, $("kkm").value); render(); });
+      $("fPeriode").onchange = muatKelas;
+      $("fJenis").onchange = () => { localStorage.setItem(LS.jenis, $("fJenis").value); muatKelas(); };
+      $("fKelas").onchange = () => { localStorage.setItem(LS.kelas, $("fKelas").value); muat(); };
+      ["q", "fUrut"].forEach((id) => $(id).addEventListener("input", render));
+      $("reloadBtn").onclick = muat;
+      load();
+    })();
+  </script>
+</body>
+</html>

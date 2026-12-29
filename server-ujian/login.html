@@ -1,0 +1,93 @@
+<!DOCTYPE html>
+<html lang="id">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
+  <meta name="theme-color" content="#0f766e" />
+  <title>Masuk Ujian — Server Ujian</title>
+  <style>
+    * { box-sizing: border-box; }
+    body { margin: 0; min-height: 100vh; display: grid; place-items: center; padding: 20px;
+      font-family: "Plus Jakarta Sans", "Segoe UI", system-ui, -apple-system, Roboto, Arial, sans-serif;
+      background: linear-gradient(160deg, #0f766e 0%, #115e59 45%, #0b3b37 100%); color: #0f172a; }
+    .card { width: 100%; max-width: 400px; background: #fff; border-radius: 20px; padding: 28px 24px 22px; box-shadow: 0 20px 50px rgba(0,0,0,.25); }
+    .head { text-align: center; margin-bottom: 18px; }
+    .head img { width: 64px; height: 64px; object-fit: contain; }
+    .sek { font-weight: 800; font-size: 1.1rem; margin-top: 6px; }
+    .sub { color: #64748b; font-size: .85rem; margin-top: 2px; }
+    .lab { display: inline-block; margin-top: 8px; padding: 3px 10px; border-radius: 999px; background: #ccfbf1; color: #115e59; font-size: .72rem; font-weight: 700; }
+    label { display: block; font-size: .8rem; font-weight: 700; color: #475569; margin: 12px 0 6px; }
+    .inp { position: relative; }
+    input { width: 100%; padding: 13px 14px; border: 1.5px solid #cbd5e1; border-radius: 12px; font: inherit; font-size: 1rem; outline: none; }
+    input:focus { border-color: #0f766e; box-shadow: 0 0 0 3px rgba(15,118,110,.15); }
+    .lihat { position: absolute; right: 8px; top: 50%; transform: translateY(-50%); border: 0; background: none; font-size: 1.1rem; cursor: pointer; padding: 6px; }
+    button.masuk { width: 100%; margin-top: 18px; padding: 14px; border: 0; border-radius: 12px; background: #0f766e; color: #fff; font: inherit; font-weight: 800; font-size: 1rem; cursor: pointer; }
+    button.masuk:disabled { opacity: .6; cursor: wait; }
+    .pesan { display: none; margin-top: 14px; padding: 10px 12px; border-radius: 10px; background: #fee2e2; color: #991b1b; font-size: .88rem; font-weight: 600; }
+    .pesan.show { display: block; }
+    .kaki { text-align: center; color: #94a3b8; font-size: .72rem; margin-top: 16px; }
+  </style>
+</head>
+<body>
+  <form class="card" id="f" autocomplete="off">
+    <div class="head">
+      <img id="logo" alt="" hidden />
+      <div class="sek" id="sek">A-CBT</div>
+      <div class="sub">Ujian Berbasis Komputer</div>
+      <span class="lab">🖥️ Server Ujian Lab</span>
+    </div>
+    <label for="nisn">NISN (No. Peserta)</label>
+    <input id="nisn" inputmode="numeric" autocapitalize="off" spellcheck="false" required />
+    <label for="pw">Password</label>
+    <div class="inp">
+      <input id="pw" type="password" autocapitalize="off" spellcheck="false" required />
+      <button type="button" class="lihat" id="lihat" title="Lihat password">👁</button>
+    </div>
+    <button class="masuk" id="btn">Masuk Ujian</button>
+    <div class="pesan" id="pesan"></div>
+    <div class="kaki">Password tertulis di kartu peserta ujian.</div>
+  </form>
+  <script>
+    (() => {
+      const $ = (id) => document.getElementById(id);
+      const tampil = (m) => { $("pesan").textContent = m; $("pesan").classList.toggle("show", Boolean(m)); };
+      const pesan = sessionStorage.getItem("cbt_siswa_pesan");
+      if (pesan) { sessionStorage.removeItem("cbt_siswa_pesan"); tampil(pesan); }
+      else if (localStorage.getItem("cbt_siswa")) return location.replace("/ujian-siswa.html");
+
+      fetch("/info").then((r) => r.json()).then((d) => {
+        $("sek").textContent = d.sekolah?.nama || "A-CBT";
+        if (d.sekolah?.logo) { $("logo").src = d.sekolah.logo; $("logo").hidden = false; }
+      }).catch(() => {});
+
+      function perangkatId() {
+        let id = localStorage.getItem("cbt_perangkat");
+        if (!id || id.length < 8) {
+          id = Array.from(crypto.getRandomValues(new Uint8Array(16)), (b) => b.toString(16).padStart(2, "0")).join("");
+          localStorage.setItem("cbt_perangkat", id);
+        }
+        return id;
+      }
+      $("lihat").onclick = () => { $("pw").type = $("pw").type === "password" ? "text" : "password"; };
+      $("f").onsubmit = async (e) => {
+        e.preventDefault();
+        tampil("");
+        $("btn").disabled = true;
+        $("btn").textContent = "Memeriksa...";
+        try {
+          const r = await fetch("/rpc/siswa_login", { method: "POST", headers: { "Content-Type": "application/json" },
+            body: JSON.stringify({ p_nisn: $("nisn").value, p_password: $("pw").value, p_perangkat: perangkatId() }) });
+          const d = await r.json();
+          if (!d.ok) throw new Error(d.pesan || d.message || "Gagal masuk.");
+          localStorage.setItem("cbt_siswa", JSON.stringify({ token: d.token, nama: d.nama, nisn: d.nisn, kelas: d.kelas }));
+          location.replace("/ujian-siswa.html");
+        } catch (err) {
+          tampil(err.message === "Failed to fetch" ? "Tidak terhubung ke Server Ujian. Pastikan tersambung ke WiFi lab." : err.message);
+          $("btn").disabled = false;
+          $("btn").textContent = "Masuk Ujian";
+        }
+      };
+    })();
+  </script>
+</body>
+</html>

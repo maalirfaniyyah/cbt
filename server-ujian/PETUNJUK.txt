@@ -1,0 +1,63 @@
+A-CBT SERVER UJIAN (OFFLINE DI LAB)
+===================================
+
+Server Ujian dipasang di laptop operator. Siswa mengerjakan ujian lewat
+WiFi/LAN lab tanpa internet. Hasil dikirim ke website online saat laptop
+tersambung internet.
+
+PERSIAPAN (cukup sekali)
+------------------------
+1. Salin folder "ServerUjian" ini ke laptop operator, misalnya ke D:\ServerUjian.
+   Jangan dijalankan langsung dari dalam file .zip — ekstrak dulu.
+2. Klik dua kali "Mulai Server Ujian.bat".
+3. Saat pertama kali, Windows menanyakan izin jaringan (Windows Defender
+   Firewall) untuk "Node.js". Centang "Private networks" lalu klik "Allow".
+   Tanpa izin ini HP/komputer siswa tidak bisa membuka Server Ujian.
+4. Halaman admin terbuka di browser (http://localhost:8080/admin).
+   Isi "Nama Server Ujian" (mis. Lab 1) di bagian Pengaturan.
+
+SEBELUM HARI UJIAN (laptop perlu internet)
+-------------------------------------------
+1. Di halaman admin, "Login online" dengan akun OPERATOR website.
+2. Klik "Unduh jadwal dari online", pilih jadwal yang dikerjakan di lab, Unduh.
+   - Jadwal yang diunduh DIKUNCI di website: siswa tidak bisa mengerjakannya
+     lewat internet, hanya lewat Server Ujian ini.
+   - Bank soal harus berstatus "Siap". Kalau soal diperbaiki, unduh ulang
+     jadwal yang sama (hasil yang sudah ada tetap aman).
+
+HARI UJIAN (internet tidak wajib)
+---------------------------------
+1. Nyalakan WiFi/router lab, sambungkan laptop ke jaringan itu.
+2. Jalankan "Mulai Server Ujian.bat". JANGAN tutup jendela hitamnya selama ujian.
+3. Siswa membuka alamat yang tertulis di kartu "Alamat untuk siswa"
+   (contoh: http://192.168.1.10:8080) lalu login NISN + password kartu.
+4. Token tampil besar di halaman admin dan berganti otomatis tiap 30 menit.
+   Siswa yang sudah masuk tidak perlu token lagi (kecuali login di-reset).
+5. Status siswa: klik "Status siswa" pada jadwal. Di situ pengawas bisa
+   "Reset login" (siswa pindah perangkat; jawaban tetap) dan "Selesaikan".
+6. Pengawas di ruang lain bisa membuka http://<alamat-server>/admin dari HP
+   bila operator sudah mengisi "PIN pengawas" di Pengaturan.
+
+SETELAH UJIAN
+-------------
+- Hasil terkirim otomatis tiap menit selama laptop terhubung internet dan
+  akun operator masih login. Bisa juga klik "Kirim hasil sekarang".
+- Pastikan "Hasil belum terkirim: 0" sebelum menghapus jadwal / folder.
+- Nilai dihitung di website (menu Hasil Ujian). Essay dinilai guru di sana.
+- Jadwal yang sudah selesai boleh dihapus dari Server Ujian (ikon tempat
+  sampah). Centang "Kembalikan ke online" bila jadwal itu mau dikerjakan
+  lewat internet lagi.
+
+DARURAT
+-------
+- Laptop mati/restart: jalankan lagi "Mulai Server Ujian.bat". Semua jawaban
+  tersimpan di folder "data"; siswa tinggal login lagi dan melanjutkan.
+- Laptop rusak total: di website, menu Jadwal → "Kembalikan ke online" pada
+  jadwal itu, lalu siswa mengerjakan lewat internet.
+- Port 8080 bentrok: tutup program lain yang memakai port itu, atau jalankan
+  Server Ujian hanya satu jendela.
+
+PENTING
+-------
+- Folder "data" berisi password ujian siswa dan jawaban. Jangan dibagikan.
+- Kunci jawaban TIDAK pernah disimpan di laptop ini.

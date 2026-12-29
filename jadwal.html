@@ -154,7 +154,8 @@
           const kn = kelasNama(r.kelas_ids);
           const status = [
             !r.aktif ? `<span class="badge badge-muted">Nonaktif</span>` : r.tanggal < t ? `<span class="badge badge-muted">Selesai</span>` : r.tanggal === t ? `<span class="badge badge-success">Hari ini</span>` : `<span class="badge badge-success">Terjadwal</span>`,
-            b && b.status !== "siap" ? `<span class="badge badge-warn" title="Bank soal harus berstatus Siap sebelum hari ujian">Soal masih draft</span>` : ""
+            b && b.status !== "siap" ? `<span class="badge badge-warn" title="Bank soal harus berstatus Siap sebelum hari ujian">Soal masih draft</span>` : "",
+            r.lokal ? `<span class="badge badge-warn" title="Diunduh ke Server Ujian: siswa mengerjakan di lab, tidak lewat internet">🖥️ Server Ujian</span>${r.lokal_server ? `<br><small style="color:var(--text-muted)">${esc(r.lokal_server)}</small>` : ""}${isOp ? `<br><button type="button" class="btn btn-sm btn-ghost" data-lepas="${r.id}" title="Kembalikan agar siswa bisa ujian online (mis. laptop Server Ujian rusak)">↩ Kembalikan ke online</button>` : ""}` : ""
           ].filter(Boolean).join("<br>");
           const tgl = (r.tanggal !== tglSebelum ? `<b>${esc(fmtTgl(r.tanggal))}</b>` : `<small style="color:var(--text-muted)">〃 hari yang sama</small>`) +
             `<br><small style="color:var(--text-muted)">⏱ ${r.durasi_menit} menit</small>`;
@@ -309,7 +310,23 @@
         load();
       }
 
+      async function lepasLokal(id) {
+        const r = rows.find((x) => x.id === id);
+        const ok = await confirmDialog({
+          title: "Kembalikan ke online?",
+          message: `Jadwal ini sedang dipegang Server Ujian <b>${esc(r.lokal_server || "")}</b>. Bila dikembalikan, siswa bisa mengerjakannya lewat internet. Hasil yang masih tersimpan di laptop Server Ujian tetap bisa dikirim nanti, kecuali untuk siswa yang lalu ujian online. Lanjutkan?`,
+          okText: "Kembalikan", danger: false
+        });
+        if (!ok) return;
+        const { error } = await db.rpc("server_ujian_lepas", { p_ujian_ids: [id] });
+        if (error) return toast(error.message, true);
+        toast("Jadwal dikembalikan ke online.");
+        load();
+      }
+
       tbody.addEventListener("click", (e) => {
+        const lp = e.target.closest("[data-lepas]");
+        if (lp) return lepasLokal(Number(lp.dataset.lepas));
         const ed = e.target.closest("[data-edit]");
         const de = e.target.closest("[data-del]");
         const r = rows.find((x) => String(x.id) === (ed || de)?.dataset[ed ? "edit" : "del"]);

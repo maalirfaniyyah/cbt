@@ -1,0 +1,343 @@
+<!DOCTYPE html>
+<html lang="id">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <meta name="theme-color" content="#0f766e" />
+  <title>Server Ujian — A-CBT</title>
+  <link rel="stylesheet" href="/assets/app.css" />
+  <style>
+    body { display: block; background: var(--bg, #f1f5f9); font-family: "Plus Jakarta Sans", "Segoe UI", system-ui, Arial, sans-serif; }
+    .sv { max-width: 1280px; margin: 0 auto; padding: 16px; display: flex; flex-direction: column; gap: 16px; }
+    .sv-top { display: flex; align-items: center; gap: 12px; flex-wrap: wrap; }
+    .sv-top h1 { margin: 0; font-size: 1.25rem; font-weight: 800; }
+    .sv-top .sv-sub { color: var(--text-muted); font-size: .85rem; }
+    .sv-grow { flex: 1; }
+    .sv-jam { font-weight: 800; font-size: 1.1rem; font-variant-numeric: tabular-nums; }
+    .sv-grid { display: grid; grid-template-columns: 1.2fr 1fr 1.2fr; gap: 16px; }
+    .sv-card { background: var(--surface); border: 1px solid var(--border); border-radius: 16px; padding: 16px 18px; display: flex; flex-direction: column; gap: 10px; }
+    .sv-card h3 { margin: 0; font-size: .82rem; text-transform: uppercase; letter-spacing: .6px; color: var(--text-muted); }
+    .sv-alamat { font-size: 1.35rem; font-weight: 800; color: #0f766e; word-break: break-all; font-variant-numeric: tabular-nums; }
+    .sv-token { font-size: 2.8rem; font-weight: 800; letter-spacing: 6px; font-family: "Courier New", monospace; color: #0f172a; line-height: 1; }
+    body.dark .sv-token { color: #f8fafc; }
+    .sv-muted { color: var(--text-muted); font-size: .82rem; line-height: 1.5; }
+    .sv-row { display: flex; gap: 8px; flex-wrap: wrap; align-items: center; }
+    .sv-ok { color: #15803d; font-weight: 700; }
+    .sv-bad { color: var(--danger, #dc2626); font-weight: 700; }
+    .sv-form { display: flex; flex-direction: column; gap: 8px; }
+    .sv-form .field-input { padding: 9px 11px; }
+    .sv-sec { background: var(--surface); border: 1px solid var(--border); border-radius: 16px; overflow: hidden; }
+    .sv-sec-head { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; padding: 14px 18px; border-bottom: 1px solid var(--border); }
+    .sv-sec-head h2 { margin: 0; font-size: 1rem; font-weight: 800; }
+    .sv-sec .data-table-wrap { overflow-x: auto; }
+    .sv-sec table { width: 100%; }
+    .sv-filter { display: flex; gap: 8px; flex-wrap: wrap; padding: 10px 18px; }
+    .sv-filter .field-input { padding: 7px 10px; width: auto; }
+    .sv-chips { display: flex; gap: 8px; flex-wrap: wrap; padding: 0 18px 10px; }
+    .sv-chip { padding: 4px 11px; border-radius: 999px; background: var(--surface-soft); border: 1px solid var(--border); font-size: .78rem; font-weight: 700; }
+    .sv-pilih td { background: rgba(15,118,110,.07); }
+    .sv-pin { max-width: 360px; margin: 12vh auto; }
+    .sv-log { max-height: 260px; overflow: auto; font-size: .78rem; font-family: Consolas, monospace; line-height: 1.6; }
+    .sv-list { max-height: 55vh; overflow: auto; display: flex; flex-direction: column; gap: 6px; }
+    .sv-item { display: flex; gap: 10px; align-items: flex-start; padding: 9px 10px; border: 1px solid var(--border); border-radius: 10px; font-size: .86rem; cursor: pointer; }
+    .sv-item input { margin-top: 3px; }
+    .sv-item.mati { opacity: .55; cursor: not-allowed; }
+    .sv-warn { background: #fef3c7; color: #92400e; border: 1px solid #fde68a; border-radius: 10px; padding: 8px 10px; font-size: .82rem; }
+    @media (max-width: 1000px) { .sv-grid { grid-template-columns: 1fr; } }
+  </style>
+</head>
+<body>
+  <div class="sv" id="app"><div class="table-state">Memuat...</div></div>
+  <div class="toast-wrap" id="toasts"></div>
+  <div class="modal-backdrop" id="mbg"><div class="modal modal-wide" id="mdl"></div></div>
+
+  <script>
+    (() => {
+      const $ = (id) => document.getElementById(id);
+      const esc = (s) => String(s ?? "").replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" })[c]);
+      const jam = (iso) => (iso ? new Date(iso).toLocaleTimeString("id-ID", { hour: "2-digit", minute: "2-digit", timeZone: "Asia/Jakarta" }).replace(".", ":") : "");
+      const tgl = (d) => (d ? new Date(d + "T00:00:00+07:00").toLocaleDateString("id-ID", { weekday: "short", day: "numeric", month: "short", year: "numeric", timeZone: "Asia/Jakarta" }) : "");
+      const hari = (off = 0) => new Date(Date.now() + 7 * 3600e3 + off * 86400e3).toISOString().slice(0, 10);
+      function toast(m, err = false) {
+        const t = document.createElement("div");
+        t.className = "toast" + (err ? " error" : "");
+        t.textContent = m;
+        $("toasts").appendChild(t);
+        setTimeout(() => t.remove(), 4500);
+      }
+      async function api(fn, body) {
+        const r = await fetch(`/admin/api/${fn}`, { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(body || {}) });
+        const d = await r.json().catch(() => ({}));
+        if (r.status === 401) { pinLayar(); throw new Error(d.message); }
+        if (!r.ok) throw new Error(d.message || `Gagal (${r.status})`);
+        return d;
+      }
+      const modal = (html) => { $("mdl").innerHTML = html; $("mbg").classList.add("open"); return $("mdl"); };
+      const tutup = () => $("mbg").classList.remove("open");
+      $("mbg").addEventListener("click", (e) => { if (e.target === $("mbg")) tutup(); });
+
+      let S = null;          // status server
+      let pilih = null;      // jadwal untuk status siswa
+      let SIS = [];          // status siswa
+      const F = { q: "", ruang: "", sesi: "", status: "" };
+      let selisih = 0;
+
+      function pinLayar() {
+        clearInterval(loop);
+        $("app").innerHTML = `<form class="sv-card sv-pin" id="pinF">
+          <h3>Server Ujian — Pengawas</h3>
+          <p class="sv-muted">Masukkan PIN pengawas (diatur operator di laptop Server Ujian).</p>
+          <input class="field-input" id="pin" type="password" inputmode="numeric" placeholder="PIN" autofocus />
+          <button class="btn btn-solid">Masuk</button></form>`;
+        $("pinF").onsubmit = async (e) => {
+          e.preventDefault();
+          const r = await fetch("/admin/api/masuk", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ pin: $("pin").value }) });
+          const d = await r.json().catch(() => ({}));
+          if (!r.ok) return toast(d.message || "PIN salah.", true);
+          muat();
+          loop = setInterval(muat, 5000);
+        };
+      }
+
+      async function muat() {
+        try {
+          S = await api("status");
+          selisih = new Date(S.sekarang).getTime() - Date.now();
+          if (!$("svMain")) kerangka();
+          render();
+          if (pilih) await muatSiswa();
+        } catch (e) { if (!/PIN/.test(e.message)) console.warn(e); }
+      }
+
+      function kerangka() {
+        render.online = null;
+        $("app").innerHTML = `
+          <div class="sv-top" id="svMain">
+            <div><h1>🖥️ Server Ujian <span id="nmServer"></span></h1><div class="sv-sub" id="svSub"></div></div>
+            <span class="sv-grow"></span>
+            <div class="sv-jam" id="jam"></div>
+          </div>
+          <div class="sv-grid">
+            <div class="sv-card"><h3>Alamat untuk siswa</h3><div id="alamat"></div></div>
+            <div class="sv-card"><h3>Token ujian</h3><div id="token"></div></div>
+            <div class="sv-card"><h3>Koneksi online</h3><div id="online"></div></div>
+          </div>
+          <section class="sv-sec">
+            <div class="sv-sec-head"><h2>Jadwal di Server Ujian</h2><span class="sv-muted" id="paketInfo"></span><span class="sv-grow"></span>
+              <button class="btn btn-solid" id="unduhBtn" hidden>⬇️ Unduh jadwal dari online</button></div>
+            <div class="data-table-wrap"><table class="data-table"><thead><tr>
+              <th>Tanggal</th><th>Mapel</th><th>Kelas</th><th>Soal</th><th>Peserta</th><th>Mengerjakan</th><th>Selesai</th><th>Belum terkirim</th><th class="col-actions">Aksi</th>
+            </tr></thead><tbody id="jadwal"></tbody></table></div>
+          </section>
+          <section class="sv-sec" id="siswaSec" hidden>
+            <div class="sv-sec-head"><h2 id="siswaJudul"></h2><span class="sv-grow"></span><button class="btn btn-ghost btn-sm" id="tutupSiswa">✕ Tutup</button></div>
+            <div class="sv-filter">
+              <input class="field-input" id="fq" placeholder="Cari nama / NISN..." />
+              <select class="field-input" id="fruang"></select>
+              <select class="field-input" id="fsesi"></select>
+              <select class="field-input" id="fstatus">
+                <option value="">Semua status</option><option value="belum">Belum mulai</option><option value="mengerjakan">Mengerjakan</option>
+                <option value="selesai">Selesai</option><option value="online">Sudah ujian online</option></select>
+            </div>
+            <div class="sv-chips" id="siswaChip"></div>
+            <div class="data-table-wrap"><table class="data-table"><thead><tr>
+              <th class="col-no">No</th><th>Ruang / Sesi</th><th>NISN</th><th>Nama</th><th>Kelas</th><th>Status</th><th>Terjawab</th><th>Waktu</th><th class="col-actions">Aksi</th>
+            </tr></thead><tbody id="siswa"></tbody></table></div>
+          </section>
+          <section class="sv-sec" id="aturSec" hidden>
+            <div class="sv-sec-head"><h2>Pengaturan</h2></div>
+            <div class="sv-grid" style="padding:16px">
+              <form class="sv-form" id="namaF"><label class="sv-muted">Nama Server Ujian (mis. Lab 1)</label>
+                <input class="field-input" id="nama" maxlength="60" /><button class="btn btn-ghost">Simpan nama</button></form>
+              <form class="sv-form" id="pinSetF"><label class="sv-muted">PIN pengawas (4–8 angka) — agar pengawas bisa membuka halaman ini dari HP/komputer lain untuk reset login siswa. Kosongkan untuk mematikan.</label>
+                <input class="field-input" id="pinBaru" inputmode="numeric" maxlength="8" placeholder="PIN baru" /><button class="btn btn-ghost">Simpan PIN</button></form>
+              <div class="sv-form"><label class="sv-muted">Catatan kegiatan</label><div class="sv-log" id="log"></div></div>
+            </div>
+          </section>`;
+        $("unduhBtn").onclick = bukaUnduh;
+        $("tutupSiswa").onclick = () => { pilih = null; $("siswaSec").hidden = true; render(); };
+        ["fq", "fruang", "fsesi", "fstatus"].forEach((id) => $(id).addEventListener("input", () => { F[id.slice(1)] = $(id).value; renderSiswa(); }));
+        $("namaF").onsubmit = async (e) => { e.preventDefault(); try { await api("atur", { nama: $("nama").value }); toast("Nama disimpan."); muat(); } catch (err) { toast(err.message, true); } };
+        $("pinSetF").onsubmit = async (e) => { e.preventDefault(); try { await api("atur", { pin: $("pinBaru").value }); $("pinBaru").value = ""; toast("PIN pengawas disimpan."); muat(); } catch (err) { toast(err.message, true); } };
+        $("jadwal").addEventListener("click", aksiJadwal);
+        $("siswa").addEventListener("click", aksiSiswa);
+      }
+
+      function render() {
+        $("nmServer").textContent = `· ${S.server.nama}`;
+        $("svSub").textContent = `${S.paket.sekolah || "Belum ada paket"} · versi ${S.server.versi}`;
+        const port = S.server.port === 80 ? "" : `:${S.server.port}`;
+        $("alamat").innerHTML = S.server.ip.length
+          ? S.server.ip.map((ip) => `<div class="sv-alamat">http://${ip}${port}</div>`).join("") + `<div class="sv-muted">Siswa membuka alamat ini di browser HP/komputer yang tersambung ke WiFi/LAN yang sama dengan laptop ini.</div>`
+          : `<div class="sv-bad">Laptop belum tersambung ke jaringan (WiFi/LAN).</div>`;
+        const sisa = Math.max(0, new Date(S.token.berikut).getTime() - (Date.now() + selisih));
+        $("token").innerHTML = `<div class="sv-token">${esc(S.token.kode)}</div>
+          <div class="sv-muted">Berganti otomatis tiap ${S.token.menit} menit · berikutnya <b id="tokSisa">${Math.floor(sisa / 60000)}:${String(Math.floor(sisa / 1000) % 60).padStart(2, "0")}</b>${S.token.lama ? `<br>Token lama <b>${esc(S.token.lama)}</b> masih diterima beberapa menit.` : ""}</div>
+          <div class="sv-row"><button class="btn btn-ghost btn-sm" id="gantiTok">🔄 Ganti sekarang</button></div>`;
+        $("gantiTok").onclick = async () => { try { await api("ganti_token"); muat(); } catch (e) { toast(e.message, true); } };
+
+        const o = S.online, k = o.kirim;
+        const htmlOnline = (o.login
+          ? `<div>Terhubung sebagai <b>${esc(o.login.nama)}</b></div>`
+          : S.lokal ? `<form class="sv-form" id="loginF"><div class="sv-muted">Login dengan akun <b>operator</b> online untuk mengunduh jadwal dan mengirim hasil.</div>
+              <input class="field-input" id="lid" placeholder="Email / username operator" autocomplete="username" />
+              <input class="field-input" id="lpw" type="password" placeholder="Password" autocomplete="current-password" />
+              <button class="btn btn-solid">Login online</button></form>` : `<div class="sv-muted">Belum terhubung ke online.</div>`)
+          + `<div class="sv-muted">Hasil belum terkirim: <b>${S.belum_terkirim}</b><br>Pengiriman terakhir: ${k.terakhir ? jam(k.terakhir) : "-"} — <span class="${k.ok === false ? "sv-bad" : k.ok ? "sv-ok" : ""}">${esc(k.pesan)}</span></div>`
+          + (o.login ? `<div class="sv-row"><button class="btn btn-solid btn-sm" id="kirimBtn" ${k.jalan ? "disabled" : ""}>📤 Kirim hasil sekarang</button>${S.lokal ? `<button class="btn btn-ghost btn-sm" id="logoutBtn">Logout</button>` : ""}</div>` : "");
+        if (htmlOnline !== render.online && !$("online").contains(document.activeElement)) { $("online").innerHTML = htmlOnline; render.online = htmlOnline; }
+        if ($("loginF")) $("loginF").onsubmit = async (e) => {
+          e.preventDefault();
+          const b = e.target.querySelector("button");
+          b.disabled = true; b.textContent = "Menghubungkan...";
+          try { const r = await api("login_online", { id: $("lid").value, password: $("lpw").value }); toast(`Terhubung sebagai ${r.nama}.`); muat(); }
+          catch (err) { toast(err.message, true); b.disabled = false; b.textContent = "Login online"; }
+        };
+        if ($("kirimBtn")) $("kirimBtn").onclick = async (e) => {
+          e.target.disabled = true; e.target.textContent = "Mengirim...";
+          try { const r = await api("kirim"); toast(r.pesan, r.ok === false); } catch (err) { toast(err.message, true); }
+          muat();
+        };
+        if ($("logoutBtn")) $("logoutBtn").onclick = async () => { await api("logout_online"); muat(); };
+
+        $("unduhBtn").hidden = !(S.lokal && o.login);
+        $("aturSec").hidden = !S.lokal;
+        if (S.lokal && document.activeElement !== $("nama")) $("nama").value = S.server.nama;
+        $("paketInfo").textContent = S.paket.diunduh ? `${S.paket.siswa} siswa · paket terakhir diunduh ${tgl(S.paket.diunduh.slice(0, 10))} ${jam(S.paket.diunduh)}` : "";
+        const J = S.paket.jadwal;
+        $("jadwal").innerHTML = J.length ? J.map((u) => `<tr class="${pilih === u.id ? "sv-pilih" : ""}">
+            <td>${esc(tgl(u.tanggal))}${u.tanggal === S.hari ? ` <span class="badge badge-success">Hari ini</span>` : ""}<br><small class="sv-muted">${u.harian ? "Ulangan guru" : `Jam ke-${u.jam_ke || 1}`} · ${u.durasi} menit${u.pakai_token ? "" : " · tanpa token"}</small></td>
+            <td><b>${esc(u.mapel)}</b><br><small class="sv-muted">${esc(u.jenis)}</small></td>
+            <td>${esc(u.kelas)}</td><td>${u.soal}</td><td>${u.peserta}${u.selesai_online ? `<br><small class="sv-muted">${u.selesai_online} sudah online</small>` : ""}</td>
+            <td>${u.mengerjakan ? `<span class="badge badge-warn">${u.mengerjakan}</span>` : "0"}</td>
+            <td>${u.selesai}</td>
+            <td>${u.belum_terkirim ? `<span class="badge badge-warn">${u.belum_terkirim}</span>` : `<span class="sv-ok">✓</span>`}${u.ditolak ? `<br><small class="sv-bad">${u.ditolak} ditolak</small>` : ""}</td>
+            <td class="col-actions"><button class="btn btn-sm btn-solid" data-lihat="${u.id}">👥 Status siswa</button>
+              ${S.lokal ? `<button class="btn btn-sm btn-ghost" data-hapus="${u.id}" title="Hapus dari Server Ujian">🗑</button>` : ""}</td></tr>`).join("")
+          : `<tr><td colspan="9" class="table-state">${S.lokal ? (o.login ? "Belum ada jadwal. Klik “Unduh jadwal dari online”." : "Login akun operator online dulu, lalu unduh jadwal.") : "Belum ada jadwal."}</td></tr>`;
+        if (S.lokal) api("log").then((L) => { $("log").innerHTML = L.map((x) => `<div>${esc(new Date(x.waktu).toLocaleString("id-ID", { timeZone: "Asia/Jakarta" }))} — ${esc(x.pesan)}</div>`).join("") || "Belum ada."; }).catch(() => {});
+      }
+
+      setInterval(() => {
+        const t = new Date(Date.now() + selisih);
+        if ($("jam")) $("jam").textContent = t.toLocaleTimeString("id-ID", { timeZone: "Asia/Jakarta" }).replace(/\./g, ":");
+        if ($("tokSisa") && S) {
+          const sisa = Math.max(0, new Date(S.token.berikut).getTime() - t.getTime());
+          $("tokSisa").textContent = `${Math.floor(sisa / 60000)}:${String(Math.floor(sisa / 1000) % 60).padStart(2, "0")}`;
+          if (sisa === 0) muat();
+        }
+      }, 1000);
+
+      async function aksiJadwal(e) {
+        const l = e.target.closest("[data-lihat]");
+        if (l) { pilih = Number(l.dataset.lihat); F.q = F.ruang = F.sesi = F.status = ""; $("fq").value = $("fstatus").value = ""; render(); return muatSiswa(true); }
+        const h = e.target.closest("[data-hapus]");
+        if (!h) return;
+        const u = S.paket.jadwal.find((x) => x.id === Number(h.dataset.hapus));
+        const m = modal(`<div class="modal-head">Hapus ${esc(u.mapel)} dari Server Ujian?</div>
+          <div class="modal-body"><p>Jadwal dan hasil lokalnya dihapus dari laptop ini. Bisa hanya bila tidak ada siswa yang sedang mengerjakan dan semua hasil sudah terkirim.</p>
+          <label class="sv-row"><input type="checkbox" id="lepas" ${S.online.login ? "" : "disabled"} /> Kembalikan juga ke online (siswa bisa ujian lewat internet)${S.online.login ? "" : " — perlu login online"}</label></div>
+          <div class="modal-foot"><button class="btn btn-ghost" id="batal">Batal</button><button class="btn btn-danger" id="ya">Hapus</button></div>`);
+        m.querySelector("#batal").onclick = tutup;
+        m.querySelector("#ya").onclick = async () => {
+          try { await api("hapus_jadwal", { id: u.id, lepas: m.querySelector("#lepas").checked }); tutup(); toast("Jadwal dihapus dari Server Ujian."); if (pilih === u.id) { pilih = null; $("siswaSec").hidden = true; } muat(); }
+          catch (err) { toast(err.message, true); }
+        };
+      }
+
+      async function muatSiswa(awal = false) {
+        try { SIS = await api("status_siswa", { ujian_id: pilih }); } catch (e) { return toast(e.message, true); }
+        const u = S.paket.jadwal.find((x) => x.id === pilih);
+        $("siswaSec").hidden = false;
+        $("siswaJudul").textContent = `Status siswa — ${u?.mapel || ""} (${tgl(u?.tanggal)})`;
+        const opsi = (arr, semua) => `<option value="">${semua}</option>` + [...new Set(arr.filter(Boolean))].sort().map((v) => `<option>${esc(v)}</option>`).join("");
+        if (awal) { $("fruang").innerHTML = opsi(SIS.map((s) => s.ruang), "Semua ruang"); $("fsesi").innerHTML = opsi(SIS.map((s) => s.sesi), "Semua sesi"); }
+        renderSiswa();
+        if (awal) $("siswaSec").scrollIntoView({ behavior: "smooth" });
+      }
+
+      function renderSiswa() {
+        const q = F.q.trim().toLowerCase();
+        const L = SIS.filter((s) => (!q || s.nama.toLowerCase().includes(q) || String(s.nisn).includes(q)) && (!F.ruang || s.ruang === F.ruang) && (!F.sesi || s.sesi === F.sesi) && (!F.status || s.status === F.status));
+        const n = (st) => SIS.filter((s) => s.status === st).length;
+        $("siswaChip").innerHTML = `<span class="sv-chip">${SIS.length} peserta</span><span class="sv-chip">⚪ ${n("belum")} belum</span><span class="sv-chip">🟡 ${n("mengerjakan")} mengerjakan</span><span class="sv-chip">🟢 ${n("selesai")} selesai</span>${n("online") ? `<span class="sv-chip">🌐 ${n("online")} sudah online</span>` : ""}`;
+        $("siswa").innerHTML = L.length ? L.map((s, i) => {
+          const badge = { belum: `<span class="badge badge-muted">Belum mulai</span>`, mengerjakan: `<span class="badge badge-warn">Mengerjakan</span>`, selesai: `<span class="badge badge-success">Selesai</span>`, online: `<span class="badge badge-muted">Sudah ujian online</span>` }[s.status];
+          return `<tr><td class="col-no">${i + 1}</td><td>${esc(s.ruang || "-")} / ${esc(s.sesi || "-")}${s.urut ? ` <small class="sv-muted">#${s.urut}</small>` : ""}</td>
+            <td class="mono">${esc(s.nisn)}</td><td><b>${esc(s.nama)}</b>${s.login ? ` <span title="Sedang login" class="sv-ok">●</span>` : ""}${s.catatan ? `<br><small class="sv-bad">${esc(s.catatan)}</small>` : ""}</td><td>${esc(s.kelas || "")}</td>
+            <td>${badge}${s.status === "mengerjakan" && !s.terkunci ? ` <small class="sv-muted">(di-reset)</small>` : ""}</td>
+            <td>${s.total ? `${s.terjawab} / ${s.total}` : "-"}</td>
+            <td><small>${s.mulai ? `${jam(s.mulai)}–${s.selesai ? jam(s.selesai) : `batas ${jam(s.batas)}`}` : ""}${s.terkirim === false ? `<br><span class="sv-muted">belum terkirim</span>` : ""}</small></td>
+            <td class="col-actions">${s.login || s.terkunci ? `<button class="btn btn-sm btn-ghost" data-reset="${s.siswa_id}">🔓 Reset login</button>` : ""}
+              ${s.status === "mengerjakan" ? `<button class="btn btn-sm btn-ghost" data-paksa="${s.siswa_id}">⏹ Selesaikan</button>` : ""}</td></tr>`;
+        }).join("") : `<tr><td colspan="9" class="table-state">Tidak ada siswa yang cocok.</td></tr>`;
+      }
+
+      async function aksiSiswa(e) {
+        const r = e.target.closest("[data-reset]"), p = e.target.closest("[data-paksa]");
+        const id = Number((r || p)?.dataset.reset || (r || p)?.dataset.paksa);
+        if (!id) return;
+        const s = SIS.find((x) => x.siswa_id === id);
+        const m = modal(r
+          ? `<div class="modal-head">Reset login ${esc(s.nama)}?</div><div class="modal-body"><p>Siswa keluar dari perangkatnya dan bisa login lagi di perangkat lain. Jawaban tetap tersimpan; saat masuk lagi siswa perlu token.</p></div>`
+          : `<div class="modal-head">Selesaikan ujian ${esc(s.nama)}?</div><div class="modal-body"><p>Ujian siswa ini langsung diakhiri dengan jawaban yang sudah tersimpan. Siswa tidak bisa melanjutkan.</p></div>`);
+        m.insertAdjacentHTML("beforeend", `<div class="modal-foot"><button class="btn btn-ghost" id="batal">Batal</button><button class="btn ${r ? "btn-solid" : "btn-danger"}" id="ya">${r ? "Reset login" : "Selesaikan"}</button></div>`);
+        m.querySelector("#batal").onclick = tutup;
+        m.querySelector("#ya").onclick = async () => {
+          try { await api(r ? "reset_login" : "paksa_selesai", { ujian_id: pilih, siswa_id: id }); tutup(); toast(r ? "Login direset." : "Ujian diselesaikan."); muatSiswa(); }
+          catch (err) { toast(err.message, true); }
+        };
+      }
+
+      async function bukaUnduh() {
+        const m = modal(`<div class="modal-head">Unduh jadwal dari online</div>
+          <div class="modal-body">
+            <div class="sv-row"><label class="sv-muted">Dari</label><input type="date" class="field-input" id="dari" value="${hari()}" style="width:auto" />
+              <label class="sv-muted">sampai</label><input type="date" class="field-input" id="sampai" value="${hari(7)}" style="width:auto" />
+              <button class="btn btn-ghost btn-sm" id="cari">Tampilkan</button></div>
+            <div class="sv-warn">Jadwal yang diunduh akan <b>dikunci di online</b>: siswa hanya bisa mengerjakannya di Server Ujian ini. Mengunduh ulang jadwal yang sama = memperbarui soal (hasil lokal tetap).</div>
+            <div class="sv-list" id="daftar"><div class="table-state">Memuat...</div></div>
+          </div>
+          <div class="modal-foot"><button class="btn btn-ghost" id="batal">Batal</button><button class="btn btn-solid" id="ya" disabled>⬇️ Unduh</button></div>`);
+        m.querySelector("#batal").onclick = tutup;
+        const ya = m.querySelector("#ya");
+        const cari = async () => {
+          $("daftar").innerHTML = `<div class="table-state">Memuat...</div>`;
+          try {
+            const L = await api("jadwal_online", { dari: $("dari").value, sampai: $("sampai").value });
+            $("daftar").innerHTML = L.length ? L.map((u) => {
+              const mati = !u.siap || u.online_mengerjakan > 0;
+              const ada = S.paket.jadwal.some((x) => x.id === u.id);
+              return `<label class="sv-item ${mati ? "mati" : ""}"><input type="checkbox" value="${u.id}" ${mati ? "disabled" : ""} />
+                <div><b>${esc(tgl(u.tanggal))} · ${esc(u.mapel)}</b> <span class="sv-muted">${esc(u.jenis)}${u.harian ? " (ulangan guru)" : ` · jam ke-${u.jam_ke || 1}`}</span><br>
+                <span class="sv-muted">Kelas ${esc(u.kelas || "-")} · ${u.jumlah_soal} soal</span>
+                ${!u.siap ? `<br><span class="sv-bad">Bank soal belum Siap</span>` : ""}
+                ${u.online_mengerjakan ? `<br><span class="sv-bad">${u.online_mengerjakan} siswa sedang mengerjakan online</span>` : ""}
+                ${u.online_selesai ? `<br><span class="sv-muted">${u.online_selesai} siswa sudah selesai online (tidak bisa ujian lagi di lab)</span>` : ""}
+                ${ada ? `<br><span class="sv-ok">Sudah ada di Server Ujian ini (unduh lagi = perbarui)</span>` : u.lokal ? `<br><span class="sv-bad">Sudah diunduh Server Ujian “${esc(u.lokal_server || "")}”</span>` : ""}</div></label>`;
+            }).join("") : `<div class="table-state">Tidak ada jadwal di rentang tanggal ini.</div>`;
+            const cek = () => { ya.disabled = !$("daftar").querySelector("input:checked"); };
+            $("daftar").querySelectorAll("input").forEach((i) => i.addEventListener("change", cek));
+            cek();
+          } catch (err) { $("daftar").innerHTML = `<div class="table-state">${esc(err.message)}</div>`; }
+        };
+        m.querySelector("#cari").onclick = cari;
+        ya.onclick = async () => {
+          const ids = [...$("daftar").querySelectorAll("input:checked")].map((i) => Number(i.value));
+          ya.disabled = true; ya.textContent = "Mengunduh soal & gambar...";
+          try {
+            const r = await api("unduh", { ids });
+            tutup();
+            toast(`${r.jadwal} jadwal diunduh, ${r.gambar} gambar${r.gambar_gagal ? `, ${r.gambar_gagal} gambar GAGAL (unduh ulang)` : ""}.`, r.gambar_gagal > 0);
+            muat();
+          } catch (err) { toast(err.message, true); ya.disabled = false; ya.textContent = "⬇️ Unduh"; }
+        };
+        cari();
+      }
+
+      let loop = setInterval(muat, 5000);
+      muat();
+    })();
+  </script>
+</body>
+</html>

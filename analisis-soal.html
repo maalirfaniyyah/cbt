@@ -1,0 +1,328 @@
+<!DOCTYPE html>
+<html lang="id">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
+  <meta name="theme-color" content="#0f766e" id="themeColorMeta" />
+  <title>Analisis Soal — CBT MA Al-Irfaniyyah</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:wght@400;500;600;700;800&display=swap" rel="stylesheet" />
+  <link href="https://fonts.googleapis.com/css2?family=Noto+Naskh+Arabic:wght@400;700&display=swap" rel="stylesheet" />
+  <link rel="stylesheet" href="/assets/app.css?v=18" />
+</head>
+<body data-roles="operator,guru" data-page-title="Analisis Soal">
+  <main class="content">
+    <section class="page-card">
+      <div class="page-card-head">
+        <div>
+          <h2>Analisis Soal</h2>
+          <p id="subtitle">Memuat...</p>
+        </div>
+        <div class="toolbar">
+          <select class="field-input filter-select hs-jadwal" id="fUjian" aria-label="Jadwal"></select>
+          <button type="button" class="btn btn-ghost" id="reloadBtn" title="Muat ulang">↻</button>
+        </div>
+      </div>
+      <div class="toolbar st-filter">
+        <label class="rs-cek"><input type="checkbox" id="gabung" /> Gabungkan semua jadwal dengan bank soal yang sama</label>
+        <select class="field-input filter-select" id="fKelas" aria-label="Kelas"><option value="">Semua kelas</option></select>
+        <select class="field-input filter-select" id="fKep" aria-label="Keputusan">
+          <option value="">Semua soal</option>
+          <option value="Diterima">Diterima</option>
+          <option value="Revisi">Revisi</option>
+          <option value="Dibuang">Dibuang / ganti</option>
+        </select>
+        <span class="hs-grow"></span>
+        <button type="button" class="btn btn-ghost" id="infoBtn">ℹ️ Cara membaca</button>
+        <button type="button" class="btn btn-ghost" id="xlsBtn">⬇️ Excel</button>
+      </div>
+      <div id="ringkas" class="st-ringkas"></div>
+      <div class="data-table-wrap">
+        <table class="data-table">
+          <thead><tr>
+            <th class="col-no" title="Nomor soal di bank soal">No</th>
+            <th>Tipe</th>
+            <th>Soal</th>
+            <th title="Tingkat kesukaran: proporsi skor (0–1). Makin besar makin mudah.">Kesukaran (P)</th>
+            <th title="Daya beda: P kelompok atas 27% − P kelompok bawah 27%">Daya beda (D)</th>
+            <th title="Persentase pemilih tiap pilihan (huruf = urutan di bank soal). Pengecoh dipilih &lt; 5% = tidak berfungsi.">Pilihan jawaban</th>
+            <th>Keputusan</th>
+          </tr></thead>
+          <tbody id="tbody"><tr><td colspan="7" class="table-state">Memuat data...</td></tr></tbody>
+        </table>
+      </div>
+    </section>
+  </main>
+
+  <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
+  <script src="/supabase-config.js"></script>
+  <script src="/supabase-client.js"></script>
+  <script src="/layout.js?v=8"></script>
+  <script src="/assets/crud.js?v=7"></script>
+  <script src="/assets/ujian.js?v=1"></script>
+  <script src="/assets/bahasa.js?v=1"></script>
+  <script src="/assets/editor.js?v=1"></script>
+  <script>
+    (() => {
+      if (!window.CBT_LAYOUT?.pageAllowed) return;
+      const db = CBT_AUTH.db;
+      const { toast, esc, createModal } = CBT_CRUD;
+      const U = CBT_UJIAN;
+      const isOp = CBT_LAYOUT.role === "operator";
+      const $ = (id) => document.getElementById(id);
+      const tbody = $("tbody");
+      const TIPE = { pg: "PG", pg_kompleks: "PG Kompleks", benar_salah: "Benar/Salah", menjodohkan: "Menjodohkan", isian: "Isian", essay: "Essay" };
+      let D = null;
+      let A = null;      // data mentah analisis_soal
+      let HASIL = [];    // hasil hitung per soal
+      let myGuruId = null;
+      const modal = createModal();
+      modal.el.querySelector(".modal").classList.add("modal-wide");
+
+      const kelasNama = (ids) => (ids || []).map((id) => D.kelas.find((k) => k.id === id)?.nama).filter(Boolean).join(", ");
+      const f2 = (v) => (v == null || Number.isNaN(v) ? "–" : v.toLocaleString("id-ID", { minimumFractionDigits: 2, maximumFractionDigits: 2 }));
+      const pct = (v) => `${Math.round(v * 100)}%`;
+      const polos = (h) => { const d = document.createElement("div"); d.innerHTML = CBT_EDITOR.sanitize(h || ""); return d.textContent.replace(/\s+/g, " ").trim(); };
+      const terisi = (j) => j != null && !(typeof j === "string" && !j.trim()) && !(Array.isArray(j) && !j.length) && !(typeof j === "object" && !Array.isArray(j) && !Object.keys(j).length);
+      const errMsg = (e) => (/function|schema cache/i.test(e?.message || "") ? "Fitur Analisis Soal belum aktif di database (migrasi 017)." : e?.message || "Terjadi kesalahan.");
+
+      const katP = (p) => (p == null ? ["–", ""] : p < 0.3 ? ["Sukar", "badge-danger"] : p <= 0.7 ? ["Sedang", "badge-success"] : ["Mudah", "badge-warn"]);
+      const katD = (d) => (d == null ? ["–", ""] : d < 0 ? ["Negatif", "badge-danger"] : d < 0.2 ? ["Jelek", "badge-danger"] : d < 0.4 ? ["Cukup", "badge-warn"] : d < 0.7 ? ["Baik", "badge-success"] : ["Baik sekali", "badge-success"]);
+      const keputusan = (d) => (d == null ? "" : d < 0.2 ? "Dibuang" : d < 0.4 ? "Revisi" : "Diterima");
+      const kepBadge = { Diterima: "badge-success", Revisi: "badge-warn", Dibuang: "badge-danger" };
+
+      async function load() {
+        try {
+          if (!isOp && !myGuruId) {
+            const { data: u } = await db.auth.getUser();
+            const p = U.must(await db.from("profil").select("guru_id").eq("id", u.user.id).maybeSingle(), "profil");
+            myGuruId = p?.guru_id;
+            if (!myGuruId) throw new Error("Akun ini belum terhubung ke data guru. Hubungi operator.");
+          }
+          D = await U.loadDasar(db, { aktifSaja: false });
+          if (!isOp) D.ujian = D.ujian.filter((u) => u.bank_soal?.guru_id === myGuruId || u.dibuat_guru_id === myGuruId);
+          $("subtitle").textContent = "Kualitas tiap soal dari jawaban siswa yang sudah selesai: tingkat kesukaran, daya beda, dan pengecoh. Gunakan untuk memperbaiki bank soal.";
+          const list = [...D.ujian].filter((u) => u.tanggal <= U.today()).sort((a, b) => b.tanggal.localeCompare(a.tanggal) || a.id - b.id);
+          const pilih = $("fUjian").value || new URLSearchParams(location.search).get("ujian");
+          $("fUjian").innerHTML = list.length
+            ? list.map((u) => `<option value="${u.id}">${esc(U.fmtTgl(u.tanggal))} · ${esc(u.bank_soal?.mapel?.nama || u.bank_soal?.kode || "-")} · ${esc(u.jenis_ujian?.kode || "")} · ${esc(kelasNama(u.kelas_ids))}</option>`).join("")
+            : `<option value="">Belum ada ujian yang sudah berlangsung</option>`;
+          if (pilih && list.some((u) => String(u.id) === String(pilih))) $("fUjian").value = pilih;
+          await muat();
+        } catch (err) {
+          tbody.innerHTML = `<tr><td colspan="7" class="table-state">${esc(err.message)}</td></tr>`;
+          $("subtitle").textContent = "";
+        }
+      }
+
+      async function muat() {
+        const id = Number($("fUjian").value);
+        A = null;
+        if (!id) {
+          $("ringkas").innerHTML = "";
+          tbody.innerHTML = `<tr><td colspan="7" class="table-state">Belum ada ujian yang sudah berlangsung di semester ini.</td></tr>`;
+          return;
+        }
+        tbody.innerHTML = `<tr><td colspan="7" class="table-state">Menghitung...</td></tr>`;
+        const { data, error } = await db.rpc("analisis_soal", { p_ujian_id: id, p_gabung: $("gabung").checked });
+        if (Number($("fUjian").value) !== id) return;
+        if (error) { tbody.innerHTML = `<tr><td colspan="7" class="table-state">${esc(errMsg(error))}</td></tr>`; return; }
+        A = data;
+        const kelas = [...new Set(A.peserta.map((p) => p.kelas).filter(Boolean))].sort();
+        const fk = $("fKelas").value;
+        $("fKelas").innerHTML = `<option value="">Semua kelas</option>` + kelas.map((k) => `<option ${k === fk ? "selected" : ""}>${esc(k)}</option>`).join("");
+        hitung();
+      }
+
+      // ---------- perhitungan ----------
+      function hitung() {
+        const fk = $("fKelas").value;
+        const peserta = A.peserta.filter((p) => !fk || p.kelas === fk);
+        // skor tiap soal per peserta: essay kosong = 0, essay belum dinilai = tidak dihitung
+        const skor = (p, s) => {
+          const x = p.j[s.id];
+          if (!x) return undefined;                // soal tidak muncul untuk peserta ini
+          const [jw, sk] = x;
+          if (s.tipe === "essay") return !terisi(jw) ? 0 : sk == null ? undefined : Number(sk);
+          return sk == null ? 0 : Number(sk);
+        };
+        const soal = A.soal.filter((s) => peserta.some((p) => p.j[s.id]));
+        const total = new Map(peserta.map((p) => [p, soal.reduce((a, s) => a + (skor(p, s) ?? 0), 0)]));
+        const urut = [...peserta].sort((a, b) => total.get(b) - total.get(a) || (Number(b.nilai) || 0) - (Number(a.nilai) || 0));
+        const n27 = Math.max(1, Math.round(peserta.length * 0.27));
+        const atas = urut.slice(0, n27), bawah = urut.slice(-n27);
+        const mean = (arr) => (arr.length ? arr.reduce((a, b) => a + b, 0) / arr.length : null);
+        const nilaiDari = (grp, s) => grp.map((p) => skor(p, s)).filter((v) => v !== undefined);
+
+        HASIL = soal.map((s) => {
+          const semua = nilaiDari(peserta, s);
+          const P = mean(semua);
+          const Dv = peserta.length >= 4 ? (mean(nilaiDari(atas, s)) ?? 0) - (mean(nilaiDari(bawah, s)) ?? 0) : null;
+          const r = { s, n: semua.length, P, D: Dv, belum: peserta.filter((p) => p.j[s.id] && skor(p, s) === undefined).length };
+          if (s.tipe === "pg" || s.tipe === "pg_kompleks") {
+            const kunci = Array.isArray(s.kunci) ? s.kunci : [s.kunci];
+            const ikut = peserta.filter((p) => p.j[s.id]);
+            r.opsi = (Array.isArray(s.opsi) ? s.opsi : []).map((o, i) => {
+              const dipilih = (p) => { const j = p.j[s.id][0]; return Array.isArray(j) ? j.includes(o.kode) : j === o.kode; };
+              const n = ikut.filter(dipilih).length;
+              return { huruf: "ABCDEFGHIJ"[i], kode: o.kode, teks: o.teks, kunci: kunci.includes(o.kode), n, p: ikut.length ? n / ikut.length : 0,
+                       atas: atas.filter((p) => p.j[s.id] && dipilih(p)).length, bawah: bawah.filter((p) => p.j[s.id] && dipilih(p)).length };
+            });
+            r.kosong = ikut.filter((p) => !terisi(p.j[s.id][0])).length;
+            r.mati = r.opsi.filter((o) => !o.kunci && o.p < 0.05).map((o) => o.huruf);
+          }
+          if (s.tipe === "isian") {
+            const salah = new Map();
+            peserta.forEach((p) => { const x = p.j[s.id]; if (x && terisi(x[0]) && Number(x[1]) < 1) { const k = String(x[0]).trim(); salah.set(k, (salah.get(k) || 0) + 1); } });
+            r.salahTop = [...salah.entries()].sort((a, b) => b[1] - a[1]).slice(0, 5);
+          }
+          if (s.tipe === "essay" && r.belum > 0) { r.P = null; r.D = null; r.tunggu = true; }
+          r.kep = keputusan(r.D);
+          return r;
+        });
+
+        // reliabilitas (Cronbach alpha / KR-20)
+        const k = HASIL.length;
+        const varP = (arr) => { const m = mean(arr); return arr.length ? arr.reduce((a, b) => a + (b - m) ** 2, 0) / arr.length : 0; };
+        const varT = varP([...total.values()]);
+        const sumVi = HASIL.reduce((a, r) => a + varP(peserta.map((p) => skor(p, r.s) ?? 0)), 0);
+        const alpha = k > 1 && peserta.length > 1 && varT > 0 ? (k / (k - 1)) * (1 - sumVi / varT) : null;
+        render(peserta.length, alpha, n27);
+      }
+
+      function render(N, alpha, n27) {
+        const cnt = (kp) => HASIL.filter((r) => r.kep === kp).length;
+        const rel = alpha == null ? ["–", ""] : alpha >= 0.7 ? ["tinggi", "st-done"] : alpha >= 0.5 ? ["sedang", "st-kerja"] : ["rendah", "st-kerja"];
+        const nilai = A.peserta.filter((p) => !$("fKelas").value || p.kelas === $("fKelas").value).map((p) => Number(p.nilai)).filter((v) => !Number.isNaN(v));
+        $("ringkas").innerHTML = `
+          <span class="st-chip">${N} siswa selesai${A.ujian.jadwal > 1 ? ` · ${A.ujian.jadwal} jadwal` : ""}</span>
+          <span class="st-chip">${HASIL.length} soal</span>
+          ${nilai.length ? `<span class="st-chip">Rata-rata nilai <b>${f2(nilai.reduce((a, b) => a + b, 0) / nilai.length)}</b></span>` : ""}
+          <span class="st-chip ${rel[1]}" title="Cronbach alpha (setara KR-20 untuk soal benar/salah). ≥ 0,70 = soal secara keseluruhan konsisten.">Reliabilitas <b>${f2(alpha)}</b> (${rel[0]})</span>
+          <span class="st-chip st-done">✔ ${cnt("Diterima")} diterima</span>
+          <span class="st-chip st-kerja">✎ ${cnt("Revisi")} revisi</span>
+          <span class="st-chip">✖ ${cnt("Dibuang")} dibuang/ganti</span>
+          ${N && N < 20 ? `<span class="st-chip st-kerja" title="Kelompok atas/bawah = ${n27} siswa">⚠ Peserta sedikit (${N}); hasil analisis belum stabil</span>` : ""}`;
+        const fkp = $("fKep").value;
+        const list = HASIL.filter((r) => !fkp || r.kep === fkp);
+        if (!N) { tbody.innerHTML = `<tr><td colspan="7" class="table-state">Belum ada siswa yang selesai mengerjakan.</td></tr>`; return; }
+        if (!list.length) { tbody.innerHTML = `<tr><td colspan="7" class="table-state">Tidak ada soal yang cocok dengan filter.</td></tr>`; return; }
+        tbody.innerHTML = list.map((r) => {
+          const [pt, pc] = katP(r.P), [dt, dc] = katD(r.D);
+          const opsi = r.opsi
+            ? `<div class="an-opsi">${r.opsi.map((o) => `<span class="an-o ${o.kunci ? "k" : o.p < 0.05 ? "mati" : ""}" title="${o.kunci ? "kunci" : o.p < 0.05 ? "pengecoh tidak berfungsi (< 5%)" : "pengecoh"}">${o.huruf} ${pct(o.p)}</span>`).join("")}${r.kosong ? `<span class="an-o">– ${pct(r.kosong / Math.max(1, r.n))}</span>` : ""}</div>`
+            : `<span class="hs-muted">${r.belum ? `${r.belum} essay belum dinilai` : "–"}</span>`;
+          return `<tr data-row="${r.s.id}" class="an-row">
+            <td class="col-no">${r.s.nomor}</td>
+            <td>${TIPE[r.s.tipe] || r.s.tipe}</td>
+            <td class="an-teks">${esc(polos(r.s.pertanyaan).slice(0, 90)) || "<i>(gambar)</i>"}</td>
+            <td><b>${f2(r.P)}</b> <span class="badge ${pc}">${pt}</span></td>
+            <td><b>${f2(r.D)}</b> <span class="badge ${dc}">${dt}</span></td>
+            <td>${opsi}</td>
+            <td>${r.kep ? `<span class="badge ${kepBadge[r.kep]}">${r.kep}</span>` : r.tunggu ? `<span class="badge badge-muted">Menunggu nilai essay</span>` : "–"}${r.mati?.length ? `<br><small class="hs-muted">pengecoh ${r.mati.join(", ")} tidak berfungsi</small>` : ""}</td>
+          </tr>`;
+        }).join("");
+      }
+
+      function detail(id) {
+        const r = HASIL.find((x) => x.s.id === id);
+        if (!r) return;
+        const [pt] = katP(r.P), [dt] = katD(r.D);
+        const ar = CBT_LANG.rtl(A.ujian.bahasa);
+        modal.head.innerHTML = `Soal nomor ${r.s.nomor} <small class="hs-muted">· ${TIPE[r.s.tipe] || r.s.tipe}</small>`;
+        modal.body.innerHTML = `
+          <div class="hs-soal ${ar ? "lang-ar" : ""}"><div class="soal-html hs-q" id="anQ"></div></div>
+          <div class="st-ringkas" style="padding:0">
+            <span class="st-chip">Kesukaran <b>${f2(r.P)}</b> (${pt})</span>
+            <span class="st-chip">Daya beda <b>${f2(r.D)}</b> (${dt})</span>
+            <span class="st-chip">${r.n} jawaban dihitung${r.belum ? ` · ${r.belum} essay belum dinilai` : ""}</span>
+            ${r.kep ? `<span class="st-chip"><b>${r.kep}</b></span>` : ""}
+          </div>
+          ${r.opsi ? `<table class="hs-tbl an-tbl ${ar ? "lang-ar" : ""}">
+              <tr><th></th><th>Pilihan</th><th>Dipilih</th><th title="Kelompok atas 27%">Atas</th><th title="Kelompok bawah 27%">Bawah</th></tr>
+              ${r.opsi.map((o) => `<tr class="${o.kunci ? "an-kunci" : ""}">
+                <td><b>${o.huruf}</b>${o.kunci ? " ✓" : ""}</td>
+                <td class="soal-html">${CBT_EDITOR.sanitize(o.teks)}</td>
+                <td><div class="an-bar"><span style="width:${Math.round(o.p * 100)}%"></span></div>${o.n} (${pct(o.p)})</td>
+                <td>${o.atas}</td><td>${o.bawah}</td></tr>`).join("")}
+            </table>
+            <p class="hs-muted">Pengecoh yang baik dipilih ≥ 5% siswa dan lebih banyak dipilih kelompok bawah daripada kelompok atas. Kunci sebaliknya: lebih banyak dipilih kelompok atas.</p>` : ""}
+          ${r.salahTop?.length ? `<div><b>Jawaban salah terbanyak</b> <span class="hs-muted">(cek apakah ada yang sebenarnya benar → tambahkan ke kunci isian, lalu Hitung ulang nilai di Hasil Ujian)</span>
+              <table class="hs-tbl">${r.salahTop.map(([t, n]) => `<tr><td class="soal-html">${esc(t)}</td><td>${n} siswa</td></tr>`).join("")}</table></div>` : ""}
+          ${saran(r)}`;
+        CBT_EDITOR.render(modal.body.querySelector("#anQ"), r.s.pertanyaan);
+        modal.foot.innerHTML = `<button class="btn btn-ghost" data-x>Tutup</button>`;
+        modal.foot.querySelector("[data-x]").onclick = modal.close;
+        modal.open();
+      }
+
+      function saran(r) {
+        const s = [];
+        if (r.D != null && r.D < 0) s.push("Daya beda negatif: siswa pandai justru banyak salah. Periksa kunci jawaban — mungkin kuncinya keliru.");
+        else if (r.D != null && r.D < 0.2) s.push("Soal tidak membedakan siswa pandai dan kurang. Ganti atau tulis ulang soal.");
+        else if (r.D != null && r.D < 0.4) s.push("Daya beda cukup. Perbaiki redaksi soal atau pengecohnya.");
+        if (r.P != null && r.P > 0.9) s.push("Hampir semua siswa benar — soal terlalu mudah.");
+        if (r.P != null && r.P < 0.15) s.push("Hampir semua siswa salah — soal terlalu sukar, atau materi belum tersampaikan, atau kunci keliru.");
+        if (r.mati?.length) s.push(`Pengecoh ${r.mati.join(", ")} hampir tidak dipilih; ganti dengan pilihan yang lebih masuk akal.`);
+        const kunciKalah = r.opsi?.find((o) => !o.kunci && o.n > 0 && o.atas > (r.opsi.find((k) => k.kunci)?.atas ?? 0));
+        if (kunciKalah) s.push(`Pilihan ${kunciKalah.huruf} lebih banyak dipilih kelompok atas daripada kunci — cek apakah ${kunciKalah.huruf} juga benar.`);
+        return s.length ? `<div class="hs-pedoman"><b>Saran:</b><ul class="an-saran">${s.map((x) => `<li>${esc(x)}</li>`).join("")}</ul></div>` : "";
+      }
+
+      $("infoBtn").onclick = () => {
+        modal.head.textContent = "Cara membaca Analisis Soal";
+        modal.body.innerHTML = `
+          <p><b>Tingkat kesukaran (P)</b> = rata-rata skor soal (0–1), yaitu proporsi siswa yang menjawab benar. P &lt; 0,30 <b>sukar</b>; 0,30–0,70 <b>sedang</b>; &gt; 0,70 <b>mudah</b>.</p>
+          <p><b>Daya beda (D)</b> = P kelompok atas (27% nilai tertinggi) − P kelompok bawah (27% nilai terendah). D &lt; 0 <b>negatif</b>; &lt; 0,20 <b>jelek</b>; 0,20–0,39 <b>cukup</b>; 0,40–0,69 <b>baik</b>; ≥ 0,70 <b>baik sekali</b>.</p>
+          <p><b>Keputusan</b>: D ≥ 0,40 <b>diterima</b> (simpan di bank soal); 0,20–0,39 <b>revisi</b>; &lt; 0,20 <b>dibuang/ganti</b>.</p>
+          <p><b>Pilihan jawaban</b> (PG): persentase siswa yang memilih tiap pilihan. Huruf mengikuti urutan di bank soal (siswa mungkin melihat urutan teracak). Hijau = kunci. Pengecoh yang dipilih &lt; 5% siswa dianggap tidak berfungsi.</p>
+          <p><b>Reliabilitas</b> (Cronbach alpha, setara KR-20) menunjukkan konsistensi soal secara keseluruhan. ≥ 0,70 baik.</p>
+          <p>Essay dihitung dari nilai guru (0–100 → 0–1); essay yang belum dinilai tidak ikut dihitung. Analisis butuh cukup banyak peserta (idealnya ≥ 20–30 siswa); centang <b>Gabungkan</b> bila satu bank soal dipakai di beberapa jadwal.</p>
+          <p>Klik baris soal untuk melihat rincian dan saran perbaikan.</p>`;
+        modal.foot.innerHTML = `<button class="btn btn-solid" data-x>Mengerti</button>`;
+        modal.foot.querySelector("[data-x]").onclick = modal.close;
+        modal.open();
+      };
+
+      let xlsxPromise = null;
+      const loadXlsx = () => (xlsxPromise ||= new Promise((resolve, reject) => {
+        const s = document.createElement("script");
+        s.src = "https://cdn.sheetjs.com/xlsx-0.20.3/package/dist/xlsx.full.min.js";
+        s.onload = () => resolve(window.XLSX);
+        s.onerror = () => { xlsxPromise = null; reject(new Error("Gagal memuat modul Excel. Periksa koneksi internet.")); };
+        document.head.appendChild(s);
+      }));
+      $("xlsBtn").onclick = async () => {
+        if (!A || !HASIL.length) return toast("Belum ada data untuk diekspor.", true);
+        try {
+          const XLSX = await loadXlsx();
+          const rows = HASIL.map((r) => ({
+            No: r.s.nomor, Tipe: TIPE[r.s.tipe] || r.s.tipe, Soal: polos(r.s.pertanyaan).slice(0, 200),
+            "Kesukaran (P)": r.P == null ? "" : Number(r.P.toFixed(2)), "Kategori P": katP(r.P)[0],
+            "Daya beda (D)": r.D == null ? "" : Number(r.D.toFixed(2)), "Kategori D": katD(r.D)[0],
+            "Pilihan (% pemilih)": r.opsi ? r.opsi.map((o) => `${o.huruf}${o.kunci ? "*" : ""} ${Math.round(o.p * 100)}%`).join("  ") : "",
+            "Pengecoh tidak berfungsi": r.mati?.join(", ") || "", Keputusan: r.kep
+          }));
+          const ws = XLSX.utils.json_to_sheet(rows, { origin: "A4" });
+          XLSX.utils.sheet_add_aoa(ws, [[`Analisis Soal — ${A.ujian.mapel || ""} (${A.ujian.kode})`], [$("ringkas").textContent.replace(/\s+/g, " ").trim()]], { origin: "A1" });
+          ws["!cols"] = [{ wch: 5 }, { wch: 12 }, { wch: 60 }, { wch: 12 }, { wch: 10 }, { wch: 12 }, { wch: 11 }, { wch: 30 }, { wch: 14 }, { wch: 11 }];
+          const wb = XLSX.utils.book_new();
+          XLSX.utils.book_append_sheet(wb, ws, "Analisis");
+          XLSX.writeFile(wb, `analisis-${A.ujian.kode}.xlsx`.replace(/[^\w.-]+/g, "-"));
+        } catch (err) {
+          toast(err.message, true);
+        }
+      };
+
+      tbody.addEventListener("click", (e) => { const tr = e.target.closest("[data-row]"); if (tr) detail(Number(tr.dataset.row)); });
+      $("fUjian").onchange = muat;
+      $("gabung").onchange = muat;
+      $("fKelas").onchange = () => A && hitung();
+      $("fKep").onchange = () => A && hitung();
+      $("reloadBtn").onclick = muat;
+      load();
+    })();
+  </script>
+</body>
+</html>

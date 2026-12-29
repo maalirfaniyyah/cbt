@@ -74,15 +74,16 @@
     return b;
   };
 
-  function parseRow(tipe, get, letters) {
+  // html(k): isi kolom sebagai HTML (Word membawa format & gambar); bawaan = teks Excel per baris
+  function parseRow(tipe, get, letters, html = (k) => toHtml(get(k))) {
     const errors = [];
     const q = get("q");
     if (!q) errors.push("Pertanyaan kosong");
-    const soal = { tipe, pertanyaan: toHtml(q), opsi: [], kunci: null, bobot: 1 };
+    const soal = { tipe, pertanyaan: html("q"), opsi: [], kunci: null, bobot: 1 };
     const filled = OPSI.filter((L) => get(`opsi_${L}`));
 
     if (tipe === "pg" || tipe === "pg_kompleks") {
-      soal.opsi = letters.map((L) => ({ kode: L, teks: toHtml(get(`opsi_${L}`)) }));
+      soal.opsi = letters.map((L) => ({ kode: L, teks: html(`opsi_${L}`) }));
       const empty = letters.filter((L) => !get(`opsi_${L}`));
       if (empty.length) errors.push(`Opsi ${empty.join(", ")} kosong`);
       const extra = filled.filter((L) => !letters.includes(L));
@@ -136,7 +137,7 @@
       soal.kunci = ans;
     } else {
       const ped = get("kunci");
-      soal.kunci = ped ? { pedoman: toHtml(ped) } : null;
+      soal.kunci = ped ? { pedoman: html("kunci") } : null;
     }
     return { soal, errors };
   }
@@ -391,17 +392,30 @@
     XLSX.writeFile(wb, `template-soal-${bank.kode}.xlsx`);
   }
 
-  function open({ bank, list, onDone }) {
+  function open({ bank, list, onDone, sumber = "excel" }) {
     const { createModal, toast, esc, friendlyError, confirmDialog } = CBT_CRUD;
     const db = CBT_AUTH.db;
+    const word = sumber === "word";
     const m = createModal();
     m.el.querySelector(".modal").classList.add("modal-wide");
-    m.head.textContent = `Impor Soal dari Excel — ${bank.kode}`;
-    m.body.innerHTML = `
+    m.head.textContent = `Impor Soal dari ${word ? "Word" : "Excel"} — ${bank.kode}`;
+    m.body.innerHTML = word
+      ? `
+      <ol class="import-steps">
+        <li><a href="#" data-act="tpl">Unduh contoh Word</a> untuk bank soal ini (berisi petunjuk + contoh tiap jenis soal).</li>
+        <li>Tulis soal seperti naskah biasa: judul bagian (<b>PILIHAN GANDA</b>, <b>ESSAY</b>, ...), soal bernomor <b>1.</b>, pilihan <b>A.</b>–<b>E.</b>, lalu baris <b>Kunci: B</b>. Naskah soal lama bisa dipakai — cukup tambahkan baris Kunci.</li>
+        <li>Gambar, tabel, tebal/miring, dan pangkat ikut terimpor. Soal dicek dulu sebelum disimpan.</li>
+      </ol>
+      <label class="file-drop">
+        <input type="file" accept=".docx" />
+        <span data-label>📄 Klik untuk memilih file Word (.docx), atau seret file ke sini</span>
+      </label>
+      <div data-result></div>`
+      : `
       <ol class="import-steps">
         <li><a href="#" data-act="tpl">Unduh template Excel</a> untuk bank soal ini (satu tabel: satu baris = satu soal; contoh tiap jenis soal ada di dalamnya).</li>
         <li>Tulis soal di Excel (lihat sheet <b>Petunjuk</b>), lalu pilih file di bawah. Soal dicek dulu sebelum disimpan.</li>
-        <li>Gambar dan rumus disisipkan lewat editor setelah impor.</li>
+        <li>Gambar dan rumus disisipkan lewat editor setelah impor (atau pakai <b>Impor Word</b> bila soal bergambar).</li>
       </ol>
       <label class="file-drop">
         <input type="file" accept=".xlsx,.xls" />
@@ -419,10 +433,12 @@
     const saveBtn = m.foot.querySelector('[data-act="save"]');
     const closeBtn = m.foot.querySelector('[data-act="close"]');
     let parsed = [];
+    let gambar = [];
+    let abaikan = [];
 
     m.body.querySelector('[data-act="tpl"]').onclick = (e) => {
       e.preventDefault();
-      downloadTemplate(bank).catch((err) => toast(err.message, true));
+      (word ? CBT_IMPOR_WORD.downloadTemplate(bank) : downloadTemplate(bank)).catch((err) => toast(err.message, true));
     };
     const close = () => {
       m.close();
@@ -471,7 +487,10 @@
       result.innerHTML = `<div class="table-state">Membaca file...</div>`;
       saveBtn.disabled = true;
       try {
-        ({ rows: parsed } = await analyse(file, bank));
+        if (word) {
+          if (!/\.docx$/i.test(file.name)) throw new Error(/\.doc$/i.test(file.name) ? "File .doc (Word lama) belum bisa dibaca. Buka di Word lalu File → Save As → Word Document (.docx)." : "Pilih file Word berakhiran .docx.");
+          ({ rows: parsed, gambar, abaikan } = await CBT_IMPOR_WORD.analyse(file, bank, parseRow));
+        } else ({ rows: parsed } = await analyse(file, bank));
       } catch (err) {
         result.innerHTML = `<div class="form-error show">${esc(err.message)}</div>`;
         return;
@@ -484,7 +503,10 @@
              <span class="chip">${parsed.length} soal terbaca</span>
              ${per.map(([t, n]) => `<span class="chip ok">${esc(CBT_KOMP.LABEL[t])}: ${n}</span>`).join("")}
              ${nErr ? `<span class="chip err">${nErr} salah (dilewati)</span>` : ""}
+             ${word && valid.some((r) => r.img.length) ? `<span class="chip">🖼️ ${new Set(valid.flatMap((r) => r.img)).size} gambar</span>` : ""}
            </div>
+           ${word && valid.some((r) => r.rumus) ? `<p class="note" style="color:#b45309;margin-top:8px">Ada rumus (Equation Word) di nomor ${valid.filter((r) => r.rumus).map((r) => r.line).join(", ")}: diubah menjadi teks sederhana — periksa lagi di editor setelah impor.</p>` : ""}
+           ${word && abaikan.length ? `<details class="note" style="margin-top:8px"><summary style="cursor:pointer">${abaikan.length} baris di luar soal diabaikan (judul, identitas, petunjuk, dsb.)</summary><ul class="note" style="margin:4px 0 0 18px">${abaikan.slice(0, 15).map((t) => `<li>${esc(t)}</li>`).join("")}${abaikan.length > 15 ? "<li>…</li>" : ""}</ul></details>` : ""}
            ${list.length
              ? `<div class="field" style="margin-top:12px"><label>Bank soal ini sudah berisi ${list.length} soal</label>
                  <div style="display:flex;gap:16px;flex-wrap:wrap">
@@ -495,7 +517,7 @@
            <div data-sum>${summary(valid, "append")}</div>
            <div class="preview-wrap" style="margin-top:12px">
              <table class="data-table">
-               <thead><tr><th>Baris</th><th>Jenis</th><th>Pertanyaan</th><th>Kunci</th><th>Keterangan</th></tr></thead>
+               <thead><tr><th>${word ? "No" : "Baris"}</th><th>Jenis</th><th>Pertanyaan</th><th>Kunci</th><th>Keterangan</th></tr></thead>
                <tbody>${[...parsed]
                  .sort((a, b) => (b.errors.length ? 1 : 0) - (a.errors.length ? 1 : 0))
                  .map(
@@ -503,7 +525,7 @@
                      <td>${r.line}</td><td>${esc(r.soal.tipe ? CBT_KOMP.LABEL[r.soal.tipe] : r.jenis)}</td>
                      <td>${esc(strip(r.q)) || "-"}</td>
                      <td class="mono">${esc(r.errors.length ? "" : kunciText(r.soal))}</td>
-                     <td class="msg">${r.errors.length ? esc(r.errors.join("; ")) : `<span class="chip ok">OK</span>`}</td>
+                     <td class="msg">${r.errors.length ? esc(r.errors.join("; ")) : `<span class="chip ok">OK</span>${r.img?.length ? ` 🖼️ ${r.img.length}` : ""}`}</td>
                    </tr>`
                  )
                  .join("")}</tbody>
@@ -521,7 +543,7 @@
       if (mode === "replace") {
         const ok = await confirmDialog({
           title: "Ganti semua soal lama?",
-          message: `<b>${list.length} soal lama</b> di bank soal ini akan dihapus permanen, lalu diganti <b>${valid.length} soal</b> dari Excel.`,
+          message: `<b>${list.length} soal lama</b> di bank soal ini akan dihapus permanen, lalu diganti <b>${valid.length} soal</b> dari ${word ? "Word" : "Excel"}.`,
           okText: "Hapus & Ganti"
         });
         if (!ok) return;
@@ -532,6 +554,10 @@
       const txt = result.querySelector("[data-p]");
       let done = 0;
       try {
+        if (word) await CBT_IMPOR_WORD.unggahGambar(valid, gambar, bank.id, (i, n) => {
+          txt.textContent = `Mengunggah gambar ${i} dari ${n}...`;
+          bar.style.width = `${Math.round((i / n) * 30)}%`;
+        });
         let start = list.reduce((n, s) => Math.max(n, s.nomor || 0), 0);
         if (mode === "replace") {
           txt.textContent = "Menghapus soal lama...";
@@ -558,5 +584,5 @@
     };
   }
 
-  window.CBT_IMPOR_SOAL = { open, downloadTemplate };
+  window.CBT_IMPOR_SOAL = { open, downloadTemplate, _parseRow: parseRow };
 })();

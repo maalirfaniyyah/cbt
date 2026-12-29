@@ -21,6 +21,7 @@
         </div>
         <div class="toolbar">
           <a class="btn btn-ghost" href="/banksoal.html" style="text-decoration:none">← Bank Soal</a>
+          <button type="button" class="btn btn-ghost" id="importWordBtn">📄 Impor Word</button>
           <button type="button" class="btn btn-ghost" id="importBtn">📥 Impor Excel</button>
           <button type="button" class="btn btn-ghost" id="previewBtn">📄 Lihat Semua</button>
           <button type="button" class="btn btn-ghost" id="statusBtn" hidden></button>
@@ -43,10 +44,11 @@
   </script>
   <script src="/layout.js?v=8"></script>
   <script src="/assets/crud.js?v=7"></script>
-  <script src="/assets/editor.js?v=1"></script>
+  <script src="/assets/editor.js?v=2"></script>
   <script src="/assets/komposisi.js?v=1"></script>
   <script src="/assets/bahasa.js?v=1"></script>
-  <script src="/assets/impor-soal.js?v=3"></script>
+  <script src="/assets/impor-soal.js?v=4"></script>
+  <script src="/assets/impor-word.js?v=1"></script>
   <script>
     (() => {
       if (!window.CBT_LAYOUT?.pageAllowed) return;
@@ -646,6 +648,11 @@
         if (!bank) return;
         if (dirty && !(await save({ quiet: true }))) return toast("Simpan dulu soal yang sedang diedit.", true);
         CBT_IMPOR_SOAL.open({ bank, list, onDone: () => load() });
+      };
+      document.getElementById("importWordBtn").onclick = async () => {
+        if (!bank) return;
+        if (dirty && !(await save({ quiet: true }))) return toast("Simpan dulu soal yang sedang diedit.", true);
+        CBT_IMPOR_SOAL.open({ bank, list, sumber: "word", onDone: () => load() });
       };
 
       // ------------------------------------------------------ lihat semua

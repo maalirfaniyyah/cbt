@@ -293,5 +293,5 @@
     if (paths.length) await store.remove(paths);
   }
 
-  window.CBT_EDITOR = { create, render, sanitize, removeBankImages };
+  window.CBT_EDITOR = { create, render, sanitize, removeBankImages, uploadImage };
 })();

@@ -505,7 +505,7 @@
              ${nErr ? `<span class="chip err">${nErr} salah (dilewati)</span>` : ""}
              ${word && valid.some((r) => r.img.length) ? `<span class="chip">🖼️ ${new Set(valid.flatMap((r) => r.img)).size} gambar</span>` : ""}
            </div>
-           ${word && valid.some((r) => r.rumus) ? `<p class="note" style="color:#b45309;margin-top:8px">Ada rumus (Equation Word) di nomor ${valid.filter((r) => r.rumus).map((r) => r.line).join(", ")}: diubah menjadi teks sederhana — periksa lagi di editor setelah impor.</p>` : ""}
+           ${word && valid.some((r) => r.rumus) ? `<p class="note" style="color:#b45309;margin-top:8px">Ada rumus (Equation Word) di nomor ${valid.filter((r) => r.rumus).map((r) => r.line).join(", ")} ikut terimpor sebagai rumus — periksa lagi tampilannya di editor setelah impor (klik rumus untuk mengubah).</p>` : ""}
            ${word && abaikan.length ? `<details class="note" style="margin-top:8px"><summary style="cursor:pointer">${abaikan.length} baris di luar soal diabaikan (judul, identitas, petunjuk, dsb.)</summary><ul class="note" style="margin:4px 0 0 18px">${abaikan.slice(0, 15).map((t) => `<li>${esc(t)}</li>`).join("")}${abaikan.length > 15 ? "<li>…</li>" : ""}</ul></details>` : ""}
            ${list.length
              ? `<div class="field" style="margin-top:12px"><label>Bank soal ini sudah berisi ${list.length} soal</label>

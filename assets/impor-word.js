@@ -7,7 +7,7 @@
 //   Kunci: B                      ← kunci jawaban (menutup soal)
 //
 // Gambar di soal/pilihan ikut (diunggah saat disimpan). Tebal, miring, garis bawah,
-// pangkat, indeks, dan tabel tetap. Rumus Equation Word diubah menjadi teks sederhana.
+// pangkat, indeks, dan tabel tetap. Rumus Equation Word dibuat ulang menjadi rumus (MathML).
 // File .docx dibaca langsung (JSZip), termasuk penomoran otomatis Word.
 (() => {
   const JSZIP_URL = "https://cdn.jsdelivr.net/npm/jszip@3.10.1/dist/jszip.min.js";
@@ -24,7 +24,7 @@
   const esc = (s) => String(s).replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;");
   const kids = (el, name) => [...(el?.childNodes || [])].filter((c) => c.nodeType === 1 && (!name || c.localName === name));
   const kid = (el, name) => kids(el, name)[0] || null;
-  const attr = (el, name) => (el ? el.getAttribute(`w:${name}`) ?? el.getAttribute(name) : null);
+  const attr = (el, name) => (el ? el.getAttribute(`w:${name}`) ?? el.getAttribute(`m:${name}`) ?? el.getAttribute(name) : null);
   const deep = (el, name) => (el ? [...el.getElementsByTagName("*")].filter((c) => c.localName === name) : []);
   const onOff = (el) => el && !["0", "false", "none"].includes(String(attr(el, "val") ?? "true").toLowerCase());
 
@@ -95,7 +95,7 @@
     };
   }
 
-  // ---------------------------------------------------------------- rumus (OMML) → teks sederhana
+  // ---------------------------------------------------------------- rumus (OMML) → teks sederhana (cadangan bila modul rumus gagal dimuat)
   function omml(el) {
     const n = el.localName;
     const sub = (name) => kid(el, name) ? omml(kid(el, name)) : "";
@@ -121,6 +121,65 @@
       case "rPr": case "fPr": case "sSupPr": case "sSubPr": case "radPr": case "dPr": case "naryPr": case "ctrlPr": case "oMathParaPr": case "degHide": return "";
       default: return kids(el).map(omml).join("");
     }
+  }
+
+  // OMML (Equation Word) → LaTeX, lalu jadi rumus sungguhan (MathML) lewat CBT_EDITOR.rumusHtml
+  const TEX_ESC = { "\\": "\\backslash ", "{": "\\{", "}": "\\}", "#": "\\#", "$": "\\$", "%": "\\%", "&": "\\&", _: "\\_", "^": "\\hat{}", "~": "\\sim " };
+  const NARY = { "∑": "\\sum", "∏": "\\prod", "∐": "\\coprod", "∫": "\\int", "∬": "\\iint", "∭": "\\iiint", "∮": "\\oint", "⋃": "\\bigcup", "⋂": "\\bigcap", "⋁": "\\bigvee", "⋀": "\\bigwedge" };
+  const AKSEN = { "̂": "\\hat", "̃": "\\tilde", "⃗": "\\vec", "̄": "\\bar", "̇": "\\dot", "̈": "\\ddot", "́": "\\acute", "̀": "\\grave", "̆": "\\breve", "̌": "\\check" };
+  const PAGAR = { "(": "(", ")": ")", "[": "[", "]": "]", "{": "\\{", "}": "\\}", "|": "|", "‖": "\\|", "⟨": "\\langle", "⟩": "\\rangle", "〈": "\\langle", "〉": "\\rangle", "⌊": "\\lfloor", "⌋": "\\rfloor", "⌈": "\\lceil", "⌉": "\\rceil", "": "." };
+  const FUNGSI = new Set(["sin", "cos", "tan", "cot", "sec", "csc", "log", "ln", "lim", "exp", "max", "min", "arcsin", "arccos", "arctan", "sinh", "cosh", "tanh", "det"]);
+  function ommlTex(el) {
+    const n = el.localName;
+    const sub = (name) => (kid(el, name) ? ommlTex(kid(el, name)) : "");
+    const val = (prName, name) => attr(kid(kid(el, prName), name), "val");
+    const g = (s) => `{${s}}`;
+    switch (n) {
+      case "r": {
+        const t = kids(el, "t").map((x) => x.textContent).join("");
+        const tegak = attr(kid(kid(el, "rPr"), "sty"), "val") === "p" || kid(kid(el, "rPr"), "nor");
+        const tx = [...t].map((c) => TEX_ESC[c] ?? (c === " " ? "\\ " : c)).join("");
+        if (FUNGSI.has(t.trim())) return `\\${t.trim()} `;
+        return tegak && /[A-Za-z]{2,}/.test(t) ? `\\mathrm{${tx}}` : tx;
+      }
+      case "f": return val("fPr", "type") === "lin" ? `${g(sub("num"))}/${g(sub("den"))}` : val("fPr", "type") === "noBar" ? `\\binom${g(sub("num"))}${g(sub("den"))}` : `\\frac${g(sub("num"))}${g(sub("den"))}`;
+      case "sSup": return `${g(sub("e"))}^${g(sub("sup"))}`;
+      case "sSub": return `${g(sub("e"))}_${g(sub("sub"))}`;
+      case "sSubSup": return `${g(sub("e"))}_${g(sub("sub"))}^${g(sub("sup"))}`;
+      case "sPre": return `{}_${g(sub("sub"))}^${g(sub("sup"))}${g(sub("e"))}`;
+      case "rad": { const d = sub("deg").trim(); return d && !onOff(kid(kid(el, "radPr"), "degHide")) ? `\\sqrt[${d}]${g(sub("e"))}` : `\\sqrt${g(sub("e"))}`; }
+      case "d": {
+        const p = kid(el, "dPr");
+        const beg = attr(kid(p, "begChr"), "val") ?? "(", end = attr(kid(p, "endChr"), "val") ?? ")", sep = attr(kid(p, "sepChr"), "val") ?? "|";
+        const isi = kids(el, "e").map(ommlTex).join(kids(el, "e").length > 1 ? (PAGAR[sep] ?? sep) : "");
+        return `\\left${PAGAR[beg] ?? "("} ${isi} \\right${PAGAR[end] ?? ")"}`;
+      }
+      case "nary": {
+        const p = kid(el, "naryPr");
+        const op = NARY[attr(kid(p, "chr"), "val") ?? "∫"] || "\\int";
+        const lo = onOff(kid(p, "subHide")) ? "" : sub("sub"), hi = onOff(kid(p, "supHide")) ? "" : sub("sup");
+        return `${op}${lo ? `_${g(lo)}` : ""}${hi ? `^${g(hi)}` : ""} ${sub("e")}`;
+      }
+      case "func": return `${sub("fName")} ${g(sub("e"))}`;
+      case "limLow": { const e = sub("e").trim(); return /^\\(lim|max|min)\s*$/.test(e) ? `${e.trim()}_${g(sub("lim"))}` : `\\underset${g(sub("lim"))}${g(e)}`; }
+      case "limUpp": return `\\overset${g(sub("lim"))}${g(sub("e"))}`;
+      case "acc": return `${AKSEN[val("accPr", "chr") ?? "̂"] || "\\hat"}${g(sub("e"))}`;
+      case "bar": return `${val("barPr", "pos") === "top" ? "\\overline" : "\\underline"}${g(sub("e"))}`;
+      case "groupChr": return `${val("groupChrPr", "pos") === "top" ? "\\overbrace" : "\\underbrace"}${g(sub("e"))}`;
+      case "m": return `\\begin{matrix} ${kids(el, "mr").map((r) => kids(r, "e").map(ommlTex).join(" & ")).join(" \\\\ ")} \\end{matrix}`;
+      case "eqArr": return `\\begin{array}{l} ${kids(el, "e").map(ommlTex).join(" \\\\ ")} \\end{array}`;
+      case "rPr": case "fPr": case "sSupPr": case "sSubPr": case "sSubSupPr": case "sPrePr": case "radPr": case "dPr": case "naryPr": case "funcPr": case "limLowPr": case "limUppPr":
+      case "accPr": case "barPr": case "groupChrPr": case "mPr": case "eqArrPr": case "ctrlPr": case "oMathParaPr": case "boxPr": case "borderBoxPr": case "phantPr": return "";
+      default: return kids(el).map(ommlTex).join("");
+    }
+  }
+  async function rumusDariWord(el) {
+    try {
+      await CBT_EDITOR.loadKatex();
+      const tex = ommlTex(el).replace(/\s+/g, " ").trim();
+      if (tex) return CBT_EDITOR.rumusHtml(tex);
+    } catch (_) { /* tidak bisa: pakai teks sederhana */ }
+    return `<i>${omml(el)}</i>`;
   }
 
   // ---------------------------------------------------------------- baca dokumen
@@ -186,8 +245,7 @@
             }
           }
         } else if (n === "oMath" || n === "oMathPara") {
-          const h = omml(c);
-          out.push({ t: c.textContent, h: `<i>${h}</i>`, rumus: true });
+          out.push({ t: c.textContent, h: await rumusDariWord(c), rumus: true });
         } else if (["hyperlink", "smartTag", "ins", "fldSimple", "sdt", "sdtContent", "customXml"].includes(n)) {
           await isiInline(c, out, fmt);
         }
@@ -413,7 +471,7 @@
       "• Akhiri setiap soal dengan baris Kunci: — PG: satu huruf (Kunci: B). PG Kompleks: beberapa huruf (Kunci: A, C). Benar/Salah: Kunci: B atau Kunci: S. Isian: jawaban benar, pisahkan dengan titik koma bila lebih dari satu.",
       "• Menjodohkan: tiap pilihan ditulis pernyataan = jawaban. Jawaban pengecoh ditulis = jawaban saja. Tidak perlu baris Kunci; urutan jawaban diacak saat impor.",
       "• Essay: boleh ditambah baris Pedoman: ... (pedoman penilaian).",
-      "• Gambar, tabel, huruf tebal/miring, pangkat (x²) dan indeks (H₂O) ikut terimpor. Rumus Equation diubah menjadi teks sederhana — periksa lagi di editor.",
+      "• Gambar, tabel, huruf tebal/miring, pangkat (x²) dan indeks (H₂O) ikut terimpor. Rumus (Equation Word) ikut terimpor — periksa lagi di editor.",
       "• Teks sebelum soal nomor 1 (judul, identitas, petunjuk) diabaikan."
     ],
     en: [
@@ -424,7 +482,7 @@
       "• End every question with a Key: line — MC: one letter. Multiple answers: several letters (Key: A, C). True/False: Key: T or Key: F. Short answer: the correct answer; separate alternatives with a semicolon.",
       "• Matching: write each choice as statement = answer; a distractor is = answer only. No Key line needed.",
       "• Essay: you may add a Guide: ... line (scoring guide).",
-      "• Pictures, tables, bold/italic, superscript and subscript are imported. Equations become simple text — check them in the editor.",
+      "• Pictures, tables, bold/italic, superscript and subscript are imported. Equations are imported too — check them in the editor.",
       "• Text before question 1 (titles, identity, instructions) is ignored."
     ]
   };

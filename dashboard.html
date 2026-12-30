@@ -84,6 +84,8 @@
         </div>
       </section>
 
+      <section class="card" id="guruExtra" hidden></section>
+
       <section class="card" id="logCard" hidden>
         <div class="section-head">
           <div>
@@ -111,6 +113,10 @@
   </div>
   <style>
     .log-sub { margin: 4px 0 0; font-size: 0.8rem; color: var(--text-muted); max-width: 640px; }
+    #guruExtra[hidden] { display: none; }
+    #guruExtra h3 { margin: 0 0 8px; font-size: 1rem; }
+    #guruExtra .dash-bagian + .dash-bagian { margin-top: 22px; }
+    .stat-link { color: inherit; text-decoration: none; }
     .dash-sub { font-size: 0.78rem; font-weight: 500; color: var(--text-muted); }
     .dash-blok { display: block; margin-top: 2px; }
     .badge.badge-info { background: #dbeafe; color: #1e40af; }
@@ -237,6 +243,7 @@
 
       document.getElementById("panelHeading").textContent = `Dashboard — ${label}`;
       if (role === "operator") return dashboardOperator();
+      if (role === "guru") return dashboardGuru();
       renderDashboardStats(data.stats);
       renderDashboardTable(data.columns, data.rows);
 
@@ -309,6 +316,83 @@
             <td><span class="badge ${kelas}">${teks}</span></td>
           </tr>`;
         }).join("") + (D.harian ? `<tr><td colspan="4" class="dash-sub">+ ${D.harian} ulangan harian guru hari ini (tanpa ruang/sesi).</td></tr>` : "");
+      }
+      muat();
+      setInterval(() => { if (!document.hidden) muat(); }, 30000);
+      document.addEventListener("visibilitychange", () => { if (!document.hidden) muat(); });
+    }
+
+    // ---------------------------------------------- data asli beranda guru (027)
+    function dashboardGuru() {
+      const db = window.CBT_AUTH?.db;
+      if (!db) return;
+      const esc = (s) => String(s ?? "").replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" })[c]);
+      const jam = (iso) => new Date(iso).toLocaleTimeString("id-ID", { hour: "2-digit", minute: "2-digit", timeZone: "Asia/Jakarta" });
+      const head = document.getElementById("panelHeading");
+      const btn = document.getElementById("panelActionBtn");
+      const link = document.createElement("a");
+      link.className = btn.className;
+      link.href = "/banksoal.html";
+      link.textContent = "＋ Buat Bank Soal";
+      link.style.cssText = "text-decoration:none;display:inline-flex;align-items:center;";
+      btn.replaceWith(link);
+      const extra = document.getElementById("guruExtra");
+      const STATUS = {
+        belum: ["Belum mulai", "badge-muted"],
+        berlangsung: ["Berlangsung", "badge-success"],
+        selesai: ["Selesai", "badge-info"],
+        belum_diatur: ["Waktu belum diatur", "badge-danger"]
+      };
+      document.getElementById("tableHead").innerHTML = `<tr><th>Mapel / Kelas</th><th>Jam</th><th>Hadir</th><th>Status</th></tr>`;
+      const tbody = document.getElementById("tableBody");
+      tbody.innerHTML = `<tr><td colspan="4">Memuat data...</td></tr>`;
+
+      async function muat() {
+        const { data: D, error } = await db.rpc("dashboard_guru");
+        if (error) {
+          const belum = error.code === "PGRST202" || /Could not find the function/i.test(error.message || "");
+          tbody.innerHTML = `<tr><td colspan="4">${belum ? "Data beranda belum aktif (SQL 027 belum dijalankan)." : esc(error.message)}</td></tr>`;
+          return;
+        }
+        const s = D.stats;
+        const tok = s.token || [];
+        renderDashboardStats([
+          { label: "Bank Soal Saya (siap)", value: `<a class="stat-link" href="/banksoal.html">${s.bank_siap}<small class="dash-sub"> / ${s.bank}</small></a>` },
+          { label: "Jadwal Saya Hari Ini", value: s.jadwal },
+          { label: "Ruang Saya Awasi", value: s.pengawasan },
+          { label: "Essay Belum Dinilai", value: `<a class="stat-link" href="/hasilujian.html">${s.essay}</a>` },
+          { label: "Token Hari Ini", value: tok.length ? `${esc(tok[0])}${tok.length > 1 ? `<small class="dash-sub"> +${tok.length - 1}</small>` : ""}` : "—" }
+        ]);
+        const tgl = new Date(D.tanggal + "T00:00:00").toLocaleDateString("id-ID", { weekday: "long", day: "numeric", month: "long", year: "numeric" });
+        head.innerHTML = `Jadwal Saya Hari Ini <small class="dash-sub">${esc(tgl)} · diperbarui ${esc(jam(D.sekarang))}</small>`;
+        tbody.innerHTML = D.jadwal.length ? D.jadwal.map((r) => {
+          const [teks, kelas] = STATUS[r.status] || [r.status, "badge-muted"];
+          return `<tr>
+            <td><b>${esc(r.mapel)}</b> <span class="dash-sub">${esc(r.kode || "")}</span><small class="dash-sub dash-blok">Kelas ${esc(r.kelas || "-")}${r.lokal ? " · 🖥 Server Ujian" : ""}</small></td>
+            <td>${r.harian ? "Sepanjang hari<small class=\"dash-sub dash-blok\">Ulangan harian</small>" : r.mulai ? `${esc(jam(r.mulai))}–${esc(jam(r.akhir))}` : "-"}</td>
+            <td><b>${r.hadir} / ${r.peserta}</b><small class="dash-sub dash-blok">${r.mengerjakan} mengerjakan · ${r.selesai} selesai</small></td>
+            <td><span class="badge ${r.harian && r.status === "berlangsung" ? "badge-success" : kelas}">${r.harian && r.status === "berlangsung" ? "Dibuka" : teks}</span></td>
+          </tr>`;
+        }).join("") : `<tr><td colspan="4">Tidak ada jadwal Anda hari ini.</td></tr>`;
+
+        let html = "";
+        if (D.pengawasan.length) {
+          html += `<div class="dash-bagian"><h3>🧑‍🏫 Pengawasan Saya Hari Ini</h3><div class="table-wrap"><table>
+            <thead><tr><th>Ruang / Sesi</th><th>Hadir</th><th></th></tr></thead><tbody>${D.pengawasan.map((p) => `<tr>
+              <td><b>${esc(p.ruang)}</b> / ${esc(p.sesi)}<small class="dash-sub dash-blok">Mulai ${esc(p.jam_sesi)}</small></td>
+              <td><b>${p.hadir} / ${p.peserta}</b><small class="dash-sub dash-blok">${p.mengerjakan} mengerjakan</small></td>
+              <td><a class="btn btn-ghost btn-sm" href="/statussiswa.html" style="text-decoration:none">Status Siswa</a></td></tr>`).join("")}</tbody></table></div></div>`;
+        }
+        if (D.wali.length) {
+          html += `<div class="dash-bagian"><h3>🧑‍🎓 Kelas Wali</h3><p class="dash-sub">${D.wali.map((w) => `<b>${esc(w.nama)}</b> (${w.siswa} siswa aktif)`).join(", ")} · <a href="/wali-siswa.html">Kelola siswa</a></p></div>`;
+        }
+        html += `<div class="dash-bagian"><h3>📚 Bank Soal Saya</h3><div class="table-wrap"><table>
+          <thead><tr><th>Bank Soal</th><th>Kelas</th><th>Butir</th><th>Status</th></tr></thead><tbody>${D.bank.length ? D.bank.map((b) => `<tr>
+            <td><b>${esc(b.kode)}</b> <span class="dash-sub">${esc(b.nama || "")}</span></td><td>${esc(b.kelas || "-")}</td><td>${b.butir}</td>
+            <td><span class="badge ${b.status === "siap" ? "badge-success" : "badge-muted"}">${b.status === "siap" ? "Siap" : "Draft"}</span></td></tr>`).join("")
+            : `<tr><td colspan="4">Belum ada bank soal. Klik <b>＋ Buat Bank Soal</b>.</td></tr>`}</tbody></table></div></div>`;
+        extra.innerHTML = html;
+        extra.hidden = false;
       }
       muat();
       setInterval(() => { if (!document.hidden) muat(); }, 30000);

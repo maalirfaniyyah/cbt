@@ -33,7 +33,7 @@ Copy-Item "$PSScriptRoot\Mulai Server Ujian.bat" "$Keluar\" -Force
 Copy-Item "$PSScriptRoot\PETUNJUK.txt" "$Keluar\" -Force
 Copy-Item "$repo\ujian-siswa.html" "$Keluar\app\web\" -Force
 Copy-Item "$repo\supabase-config.js" "$Keluar\app\web\" -Force
-foreach ($f in @("app.css", "bahasa.js", "editor.js")) { Copy-Item "$repo\assets\$f" "$Keluar\app\web\assets\" -Force }
+foreach ($f in @("app.css", "bahasa.js", "editor.js", "favicon.js")) { Copy-Item "$repo\assets\$f" "$Keluar\app\web\assets\" -Force }
 
 $zip = "$Keluar.zip"
 if (Test-Path $zip) { Remove-Item $zip -Force }

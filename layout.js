@@ -253,6 +253,14 @@
   }
   refreshPeriodeLabel();
 
+  // Ikon tab = logo madrasah (Profile Sekolah); disimpan di browser oleh assets/favicon.js
+  function refreshFavicon() {
+    if (!auth?.db || !window.CBT_FAVICON || !["operator", "guru"].includes(role)) return;
+    auth.db.from("sekolah").select("logo").eq("id", 1).maybeSingle()
+      .then(({ data, error }) => { if (!error) CBT_FAVICON.dari(data ? data.logo : null); }, () => {});
+  }
+  refreshFavicon();
+
   // 3. Route helper (root /namafile.html)
   function getMenuUrl(fullTitle) {
     const file = NORMALIZED_ROUTES[fullTitle];
@@ -540,6 +548,7 @@
     getMenuUrl,
     navigateToMenu,
     pageAllowed,
-    refreshPeriodeLabel
+    refreshPeriodeLabel,
+    refreshFavicon
   };
 })();

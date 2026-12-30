@@ -5,12 +5,14 @@
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
   <meta name="theme-color" content="#0f766e" />
   <title>Server Ujian — A-CBT</title>
+  <link rel="icon" id="ikon" href="/logo" />
   <link rel="stylesheet" href="/assets/app.css" />
   <style>
     body { display: block; background: var(--bg, #f1f5f9); font-family: "Plus Jakarta Sans", "Segoe UI", system-ui, Arial, sans-serif; }
     .sv { max-width: 1280px; margin: 0 auto; padding: 16px; display: flex; flex-direction: column; gap: 16px; }
     .sv-top { display: flex; align-items: center; gap: 12px; flex-wrap: wrap; }
-    .sv-top h1 { margin: 0; font-size: 1.25rem; font-weight: 800; }
+    .sv-top h1 { margin: 0; font-size: 1.25rem; font-weight: 800; display: flex; align-items: center; gap: 10px; }
+    .sv-logo { width: 40px; height: 40px; object-fit: contain; }
     .sv-top .sv-sub { color: var(--text-muted); font-size: .85rem; }
     .sv-grow { flex: 1; }
     .sv-jam { font-weight: 800; font-size: 1.1rem; font-variant-numeric: tabular-nums; }
@@ -111,9 +113,10 @@
 
       function kerangka() {
         render.online = null;
+        render.logo = undefined;
         $("app").innerHTML = `
           <div class="sv-top" id="svMain">
-            <div><h1>🖥️ Server Ujian <span id="nmServer"></span></h1><div class="sv-sub" id="svSub"></div></div>
+            <div><h1><span id="svLogo">🖥️</span> Server Ujian <span id="nmServer"></span></h1><div class="sv-sub" id="svSub"></div></div>
             <span class="sv-grow"></span>
             <div class="sv-jam" id="jam"></div>
           </div>
@@ -165,7 +168,14 @@
 
       function render() {
         $("nmServer").textContent = `· ${S.server.nama}`;
-        $("svSub").textContent = `${S.paket.sekolah || "Belum ada paket"} · versi ${S.server.versi}`;
+        $("svSub").textContent = `${S.paket.sekolah || S.sekolah?.nama || ""}${S.paket.diunduh ? "" : `${S.sekolah?.nama ? " · " : ""}Belum ada paket`} · versi ${S.server.versi}`;
+        // logo madrasah (dari paket / profil sekolah saat login online) di judul & ikon tab
+        const logo = S.sekolah?.logo || "";
+        if (render.logo !== logo) {
+          render.logo = logo;
+          $("svLogo").innerHTML = logo ? `<img class="sv-logo" src="${logo.replace(/"/g, "&quot;")}" alt="" />` : "🖥️";
+          $("ikon").href = logo ? `/logo?v=${logo.length}` : "/logo";
+        }
         const port = S.server.port === 80 ? "" : `:${S.server.port}`;
         $("alamat").innerHTML = S.server.ip.length
           ? S.server.ip.map((ip) => `<div class="sv-alamat">http://${ip}${port}</div>`).join("") + `<div class="sv-muted">Siswa membuka alamat ini di browser HP/komputer yang tersambung ke WiFi/LAN yang sama dengan laptop ini.</div>`

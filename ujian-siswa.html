@@ -148,6 +148,7 @@
       .ux-main { padding: 14px; }
     }
   </style>
+  <script src="/assets/favicon.js?v=1"></script>
 </head>
 <body class="us">
   <div id="app"><div class="us-empty" style="margin:40px">Memuat...</div></div>
@@ -215,6 +216,7 @@
 
       function topBar(extra = "") {
         const s = D?.sekolah || {};
+        if (s.logo && topBar.logo !== s.logo) { topBar.logo = s.logo; window.CBT_FAVICON?.dari(s.logo); }
         return `<div class="us-top">
           ${s.logo ? `<img src="${esc(s.logo)}" alt="" />` : ""}
           <div class="us-grow"><div class="us-sek">${esc(s.nama || "A-CBT")}</div><div class="us-sub">Ujian Berbasis Komputer</div></div>

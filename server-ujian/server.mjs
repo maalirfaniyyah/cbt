@@ -18,7 +18,7 @@ import { fileURLToPath } from "node:url";
 import { DatabaseSync } from "node:sqlite";
 import { spawn } from "node:child_process";
 
-const VERSI = "1.0.0";
+const VERSI = "1.1.0";
 const APP = path.dirname(fileURLToPath(import.meta.url));
 const WEB = process.env.CBT_WEB || (fs.existsSync(path.join(APP, "web", "ujian-siswa.html")) ? path.join(APP, "web") : path.join(APP, ".."));
 const DATA = process.env.CBT_DATA || (WEB === path.join(APP, "web") ? path.join(APP, "..", "data") : path.join(APP, "data"));
@@ -160,7 +160,25 @@ function tutupKadaluarsa(siswaId = null) {
   rows.forEach((h) => selesaikan(h, h.batas));
 }
 const kelasNama = (s) => PK.kelas.get(s.kelas_id)?.nama || null;
-const sekolahInfo = () => ({ nama: PK?.raw.sekolah?.nama || "A-CBT", logo: PK?.raw.sekolah?.logo || null });
+// nama & logo madrasah: dari paket; sebelum ada paket, dari profil sekolah yang diambil saat login online
+const sekolahInfo = () => {
+  const k = kvGet("sekolah") || {};
+  return { nama: PK?.raw.sekolah?.nama || k.nama || "A-CBT", logo: PK?.raw.sekolah?.logo || k.logo || null };
+};
+async function ambilSekolah() {
+  try {
+    const r = await online("/rest/v1/sekolah?select=nama,logo&id=eq.1", { method: "GET" });
+    if (Array.isArray(r) && r[0]) kvSet("sekolah", { nama: r[0].nama || null, logo: r[0].logo || null });
+  } catch (_) { /* tidak wajib */ }
+}
+// logo (data:image/...) → berkas gambar untuk ikon tab browser
+function kirimLogo(res) {
+  const m = String(sekolahInfo().logo || "").match(/^data:(image\/[a-z0-9.+-]+);base64,(.+)$/i);
+  if (!m) { res.writeHead(404, { "Content-Type": "text/plain; charset=utf-8" }); return res.end("Belum ada logo"); }
+  const buf = Buffer.from(m[2], "base64");
+  res.writeHead(200, { "Content-Type": m[1], "Content-Length": buf.length, "Cache-Control": "no-cache" });
+  res.end(buf);
+}
 const acak = (arr) => { const a = [...arr]; for (let i = a.length - 1; i > 0; i--) { const j = crypto.randomInt(i + 1); [a[i], a[j]] = [a[j], a[i]]; } return a; };
 const TIPE_URUT = ["pg", "pg_kompleks", "benar_salah", "menjodohkan", "isian", "essay"];
 const terisi = (j) => j != null && j !== "" && !(Array.isArray(j) && !j.length) && !(typeof j === "object" && !Array.isArray(j) && !Object.keys(j).length);
@@ -361,6 +379,7 @@ async function loginOnline(id, password) {
   if (prof?.[0]?.peran !== "operator") throw new Error("Akun ini bukan operator. Server Ujian hanya bisa dihubungkan dengan akun operator.");
   kvSet("auth", { access_token: r.access_token, refresh_token: r.refresh_token, expires_at: Date.now() + r.expires_in * 1000, email, nama: prof[0].nama });
   catat(`Login online sebagai ${prof[0].nama}`);
+  await ambilSekolah();
   return { nama: prof[0].nama };
 }
 
@@ -420,6 +439,8 @@ async function kirimHasil() {
 }
 setInterval(() => { if (q("select 1 from hasil where ubah > terkirim limit 1").get()) kirimHasil(); }, SYNC_DETIK * 1000);
 setInterval(() => { try { tutupKadaluarsa(); token(); } catch (e) { console.error(e); } }, 15000);
+// server yang sudah login online tapi belum menyimpan logo madrasah (versi lama): ambil sekali
+if (kvGet("auth") && !kvGet("sekolah")) setTimeout(() => ambilSekolah(), 3000);
 
 // ---------------------------------------------------------------- admin
 const adminSesi = new Map(); // id -> kedaluwarsa
@@ -473,6 +494,7 @@ const ADMIN = {
       token: { kode: t.kode, berikut: iso(t.berikut), menit: TOKEN_MENIT, lama: t.lama && Date.now() < t.lama_sampai ? t.lama : null },
       online: { login: auth ? { nama: auth.nama, email: auth.email } : null, kirim: { ...SYNC, terakhir: iso(SYNC.terakhir) } },
       paket: { diunduh: PK?.raw.diunduh || null, sekolah: PK?.raw.sekolah?.nama || null, jadwal, siswa: PK?.siswa.size || 0 },
+      sekolah: sekolahInfo(),
       belum_terkirim: q("select count(*) n from hasil where ubah > terkirim").get().n,
       pin: Boolean(kvGet("pin")),
       lokal: lokalIP(req?.socket.remoteAddress)
@@ -604,6 +626,7 @@ const server = http.createServer(async (req, res) => {
     if (p === "/klien.js") return kirimFile(res, path.join(APP, "klien.js"));
     if (p === "/ujian-siswa.html") return kirimFile(res, path.join(WEB, "ujian-siswa.html"), lokalkan);
     if (p.startsWith("/assets/") && !p.includes("..")) return kirimFile(res, path.join(WEB, p));
+    if (p === "/favicon.ico" || p === "/logo") return kirimLogo(res);
     if (p === "/info") return kirimJson(res, 200, { sekolah: sekolahInfo(), server: CFG.nama });
     res.writeHead(404, { "Content-Type": "text/plain; charset=utf-8" });
     res.end("Tidak ditemukan");

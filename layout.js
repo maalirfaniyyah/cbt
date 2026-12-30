@@ -37,6 +37,7 @@
     "Ulangan / Ujian / Bank Soal": "/banksoal.html",
     "Ulangan / Ujian / Jadwal": "/jadwal.html",
     "Ulangan / Ujian / Token": "/token.html",
+    "Ulangan / Ujian / Cetak": "/cetak.html",
     "Ulangan / Ujian / Status Siswa": "/statussiswa.html",
     "Ulangan / Ujian / Hasil Ujian": "/hasilujian.html",
     "Ulangan / Ujian / Analisis Soal": "/analisis-soal.html",
@@ -276,7 +277,10 @@
   // 4. Deteksi halaman aktif di root
   const normalizedPath = normalizeRootPath(window.location.pathname);
   const effectivePath = normalizedPath === "/" ? "/dashboard.html" : normalizedPath;
-  const matchedEntry = Object.entries(NORMALIZED_ROUTES).find(([, route]) => route === effectivePath);
+  // satu halaman bisa ada di menu operator & guru (mis. Cetak): utamakan menu milik role ini
+  const routeMatches = Object.entries(NORMALIZED_ROUTES).filter(([, route]) => route === effectivePath);
+  const roleTitles = cfg.tree.filter((i) => !i.section).map((i) => i.title);
+  const matchedEntry = routeMatches.find(([t]) => roleTitles.some((r) => t === r || t.startsWith(`${r} / `))) || routeMatches[0];
   const currentFile = matchedEntry?.[1] || effectivePath;
   // /dashboard.html dipakai "Dashboard" (operator) dan "Beranda" (guru/siswa):
   // ambil judul menu pertama milik role ini agar highlight-nya tepat.

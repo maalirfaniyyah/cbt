@@ -10,7 +10,7 @@
   <link href="https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:wght@400;500;600;700;800&display=swap" rel="stylesheet" />
   <link rel="stylesheet" href="/assets/app.css?v=20" />
 </head>
-<body data-roles="operator" data-page-title="Cetak">
+<body data-roles="operator,guru" data-page-title="Cetak">
   <main class="content">
     <section class="page-card">
       <div class="page-card-head">
@@ -40,7 +40,7 @@
   <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
   <script src="/supabase-config.js"></script>
   <script src="/supabase-client.js"></script>
-  <script src="/layout.js?v=8"></script>
+  <script src="/layout.js?v=9"></script>
   <script src="/assets/crud.js?v=7"></script>
   <script src="/assets/peserta.js?v=2"></script>
   <script src="/assets/ujian.js?v=1"></script>
@@ -54,7 +54,8 @@
       const $ = (id) => document.getElementById(id);
       let D = null;
       let doc = "kartu";
-      const F = { kelas: "", ruang: "", sesi: "", jenis: "", tanggal: "", jadwal: "", password: true, ttd: U.today(), foto: false };
+      const OPERATOR = CBT_LAYOUT.role === "operator";
+      const F = { kelas: "", ruang: "", sesi: "", jenis: "", tanggal: "", jadwal: "", password: OPERATOR, ttd: U.today(), foto: false };
 
       const by = (list) => new Map(list.map((x) => [x.id, x]));
       const tglPanjang = (s) => U.fmtTgl(s);
@@ -64,16 +65,31 @@
       async function load() {
         $("preview").innerHTML = `<div class="table-state">Memuat data...</div>`;
         try {
-          const base = await CBT_PESERTA.loadAll(db);
-          const [sek, jenis, ujian, pw, guru, pass] = await Promise.all([
+          // Guru tidak bisa membaca tabel siswa/peserta/bank soal guru lain → lewat RPC cetak_data
+          // (tanpa password). Password ujian hanya untuk operator (keputusan Amed).
+          const { data: per, error: ePer } = await db.from("periode").select("*").eq("aktif", true).maybeSingle();
+          if (ePer) throw new Error(CBT_CRUD.friendlyError(ePer));
+          if (!per) throw new Error("Belum ada semester aktif. Atur dulu di Data Umum → Tahun Pelajaran.");
+          const [ruang, sesi, kelas, cd, sek, jenis, ujian, pw, guru, pass] = await Promise.all([
+            CBT_PESERTA.fetchAll(() => db.from("ruang").select("id, kode, nama").order("kode")),
+            CBT_PESERTA.fetchAll(() => db.from("sesi").select("id, nama, jam_mulai, jam_selesai").order("jam_mulai").order("nama")),
+            CBT_PESERTA.fetchAll(() => db.from("kelas").select("id, nama, tingkat").order("tingkat").order("nama")),
+            db.rpc("cetak_data", { p_periode_id: per.id }),
             CBT_KOP.load(db),
             db.from("jenis_ujian").select("*").order("kode"),
-            db.from("ujian").select("*, bank_soal(kode, nama, mapel(nama))").eq("periode_id", base.periode.id).eq("aktif", true).order("tanggal").order("jam_ke").order("id"),
-            CBT_PESERTA.fetchAll(() => db.from("pengawas_ruang").select("*").eq("periode_id", base.periode.id)),
+            db.from("ujian").select("*").eq("periode_id", per.id).eq("aktif", true).order("tanggal").order("jam_ke").order("id"),
+            CBT_PESERTA.fetchAll(() => db.from("pengawas_ruang").select("*").eq("periode_id", per.id)),
             db.from("guru").select("id, nama, nip"),
-            CBT_PESERTA.fetchAll(() => db.from("siswa").select("id, password_ujian").eq("aktif", true))
+            OPERATOR ? CBT_PESERTA.fetchAll(() => db.from("siswa").select("id, password_ujian").eq("aktif", true)) : []
           ]);
-          D = { ...base, sekolah: sek, jenis: U.must(jenis, "jenis ujian"), ujian: U.must(ujian, "jadwal"), pengawas: pw, guru: by(U.must(guru, "guru")) };
+          const C = U.must(cd, "data siswa");
+          const base = {
+            periode: per, ruang, sesi, kelas,
+            siswa: C.siswa,
+            peserta: new Map(C.peserta.map((p) => [p.siswa_id, { periode_id: per.id, ...p }]))
+          };
+          const ujianList = U.must(ujian, "jadwal").map((u) => ({ ...u, bank_soal: C.bank[u.id] || null }));
+          D = { ...base, sekolah: sek, jenis: U.must(jenis, "jenis ujian"), ujian: ujianList, pengawas: pw, guru: by(U.must(guru, "guru")) };
           D.pass = new Map(pass.map((p) => [p.id, p.password_ujian]));
           D.R = by(D.ruang);
           D.S = by(D.sesi);
@@ -112,7 +128,7 @@
         const c = {
           kartu: [fJenis(), sel("kelas", "Kelas", D.kelas.map((k) => [k.id, k.nama]), "Semua kelas"), fRuang(),
             `<label class="ct-f"><span>Tanggal tanda tangan</span><input class="field-input" type="date" data-f="ttd" value="${F.ttd}" /></label>`,
-            `<label class="rs-cek ct-cek"><input type="checkbox" data-f="password" ${F.password ? "checked" : ""} /> Tampilkan password ujian</label>`],
+            OPERATOR ? `<label class="rs-cek ct-cek"><input type="checkbox" data-f="password" ${F.password ? "checked" : ""} /> Tampilkan password ujian</label>` : `<span class="ct-f note" style="align-self:end">Password ujian hanya dapat dicetak operator.</span>`],
           hadir: [fTgl, fJadwal, fRuang(), fSesi()],
           berita: [fTgl, fJadwal, fRuang(), fSesi()],
           meja: [fJenis(), fRuang(), fSesi()],
@@ -185,7 +201,7 @@
               <tr><td>Ruang</td><td>:</td><td>${esc(x.ruang?.nama || "-")}</td></tr>
               <tr><td>Sesi</td><td>:</td><td>${esc(x.sesi?.nama || "-")} (${x.sesi ? jamSesi(x.sesi) : "-"})</td></tr>
               <tr><td>No. Kursi</td><td>:</td><td>${x.urut ?? "-"}</td></tr>
-              ${F.password ? `<tr><td>Password</td><td>:</td><td><b class="mono">${esc(D.pass.get(x.s.id) || "-")}</b></td></tr>` : ""}
+              ${OPERATOR && F.password ? `<tr><td>Password</td><td>:</td><td><b class="mono">${esc(D.pass.get(x.s.id) || "-")}</b></td></tr>` : ""}
             </table>
             ${ttdKepala(F.ttd)}</div>
           </div>`;

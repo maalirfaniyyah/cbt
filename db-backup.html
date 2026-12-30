@@ -1,0 +1,338 @@
+<!DOCTYPE html>
+<html lang="id">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
+  <meta name="theme-color" content="#0f766e" id="themeColorMeta" />
+  <title>Backup Database — CBT MA Al-Irfaniyyah</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:wght@400;500;600;700;800&display=swap" rel="stylesheet" />
+  <link rel="stylesheet" href="/assets/app.css?v=20" />
+  <style>
+    .db-body { padding: 4px 18px 18px; display: grid; gap: 14px; }
+    .db-tabel { width: 100%; border-collapse: collapse; font-size: 0.86rem; }
+    .db-tabel th, .db-tabel td { padding: 7px 12px; border-bottom: 1px solid var(--border); text-align: left; }
+    .db-tabel th { font-size: 0.74rem; text-transform: uppercase; color: var(--text-muted); }
+    .db-tabel td.n { text-align: right; font-variant-numeric: tabular-nums; }
+    .db-tabel tr.beda td { background: rgba(245, 158, 11, 0.08); }
+    .db-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(190px, 1fr)); gap: 6px 18px; font-size: 0.86rem; }
+    .db-grid span { display: flex; justify-content: space-between; border-bottom: 1px dashed var(--border); padding: 4px 0; }
+    .db-grid b { font-variant-numeric: tabular-nums; }
+    .note { font-size: 0.8rem; color: var(--text-muted); line-height: 1.55; }
+    .warn-box { border: 1px solid #f59e0b; background: rgba(245, 158, 11, 0.08); color: inherit; border-radius: 12px; padding: 12px 14px; font-size: 0.85rem; line-height: 1.6; }
+    .danger-box { border: 1px solid #ef4444; background: rgba(239, 68, 68, 0.07); border-radius: 12px; padding: 12px 14px; font-size: 0.85rem; line-height: 1.6; }
+    .db-aksi { display: flex; gap: 10px; flex-wrap: wrap; align-items: center; justify-content: flex-end; }
+    .progress { height: 10px; border-radius: 999px; background: var(--surface-soft); border: 1px solid var(--border); overflow: hidden; }
+    .progress > div { height: 100%; width: 0; background: var(--primary, #0f766e); transition: width 0.2s; }
+    .db-status { font-size: 0.85rem; }
+    .db-status.err { color: #b91c1c; }
+    .db-pilih { display: flex; gap: 12px; flex-wrap: wrap; align-items: center; }
+    .db-konfirmasi { display: flex; gap: 10px; flex-wrap: wrap; align-items: center; }
+    .db-konfirmasi input[type=text] { max-width: 200px; }
+    .db-cek { display: flex; gap: 8px; align-items: flex-start; font-size: 0.86rem; }
+  </style>
+  <script src="/assets/favicon.js?v=1"></script>
+</head>
+<body data-roles="operator" data-page-title="Backup Database">
+  <main class="content">
+    <section class="page-card">
+      <div class="page-card-head">
+        <div>
+          <h2>Unduh Cadangan</h2>
+          <p>Seluruh data CBT diunduh menjadi satu file .zip berisi <b>cadangan.json</b> (untuk pemulihan) dan <b>cadangan.xlsx</b> (bisa dibuka di Excel, satu sheet per tabel).</p>
+        </div>
+      </div>
+      <div class="db-body">
+        <div class="db-grid" id="infoGrid"><span class="note">Memuat...</span></div>
+        <div class="warn-box">🔒 File cadangan berisi data pribadi siswa dan <b>password ujian siswa</b>. Simpan di tempat aman, jangan dibagikan.
+          <br /><span class="note">Tidak termasuk: akun login guru/operator, salinan password akun, serta file gambar soal &amp; foto guru (tetap tersimpan di Storage Supabase).</span></div>
+        <div class="progress" id="unduhBar" hidden><div></div></div>
+        <div class="db-aksi">
+          <span class="db-status" id="unduhStatus"></span>
+          <button type="button" class="btn btn-solid" id="unduhBtn">⬇ Unduh Cadangan</button>
+        </div>
+      </div>
+    </section>
+
+    <section class="page-card">
+      <div class="page-card-head">
+        <div>
+          <h2>Pulihkan dari Cadangan</h2>
+          <p>Mengganti <b>seluruh</b> data CBT dengan isi file cadangan. Data yang dibuat setelah tanggal cadangan akan hilang.</p>
+        </div>
+      </div>
+      <div class="db-body">
+        <div class="db-pilih">
+          <input type="file" id="pulihFile" accept=".zip,.json" class="field-input" style="max-width:420px" />
+          <span class="note">File .zip hasil "Unduh Cadangan" (atau cadangan.json di dalamnya).</span>
+        </div>
+        <div id="pulihInfo"></div>
+      </div>
+    </section>
+  </main>
+
+  <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
+  <script src="/supabase-config.js"></script>
+  <script src="/supabase-client.js"></script>
+  <script src="/layout.js?v=12"></script>
+  <script src="/assets/crud.js?v=7"></script>
+  <script src="/assets/rdm.js?v=1"></script>
+  <script>
+    (() => {
+      if (!window.CBT_LAYOUT?.pageAllowed) return;
+      const db = CBT_AUTH.db;
+      const { toast, esc } = CBT_CRUD;
+      const LABEL = {
+        sekolah: "Profil sekolah", periode: "Tahun pelajaran", jurusan: "Jurusan", guru: "Guru", kelas: "Kelas", siswa: "Siswa",
+        mapel: "Mata pelajaran", jenis_ujian: "Jenis ujian", ruang: "Ruang", sesi: "Sesi", ekstrakurikuler: "Ekstrakurikuler",
+        jabatan: "Jabatan", guru_jabatan: "Jabatan guru", mengajar: "Guru mengajar", pembina_ekskul: "Pembina ekskul",
+        peserta: "Nomor peserta", pengawas_ruang: "Alokasi pengawas", bank_soal: "Bank soal", soal: "Soal", ujian: "Jadwal ujian",
+        pengawas: "Pengawas jadwal", hasil_ujian: "Hasil ujian", jawaban: "Jawaban siswa", pengumuman: "Pengumuman",
+        log_aktivitas: "Catatan aktivitas", profil: "Kaitan akun"
+      };
+      const BATAS = 2000;
+      const fmt = (n) => Number(n || 0).toLocaleString("id-ID");
+      const pesan = (e) => {
+        const m = e?.message || String(e);
+        if (e?.code === "PGRST202" || /Could not find the function/i.test(m)) return "Fitur Database belum aktif di database (SQL 029).";
+        return m;
+      };
+      const rpc = async (fn, args) => {
+        const { data, error } = await db.rpc(fn, args);
+        if (error) throw new Error(pesan(error));
+        return data;
+      };
+
+      let XLSXp = null;
+      const loadXlsx = () => (XLSXp ||= new Promise((resolve, reject) => {
+        if (window.XLSX) return resolve(window.XLSX);
+        const s = document.createElement("script");
+        s.src = "https://cdn.sheetjs.com/xlsx-0.20.3/package/dist/xlsx.full.min.js";
+        s.onload = () => resolve(window.XLSX);
+        s.onerror = () => { XLSXp = null; reject(new Error("Gagal memuat modul Excel. Periksa koneksi internet.")); };
+        document.head.appendChild(s);
+      }));
+      const unduhBlob = (blob, nama) => {
+        const a = document.createElement("a");
+        a.href = URL.createObjectURL(blob);
+        a.download = nama;
+        document.body.appendChild(a);
+        a.click();
+        setTimeout(() => { URL.revokeObjectURL(a.href); a.remove(); }, 4000);
+      };
+      const bar = (el, frac) => { el.hidden = false; el.firstElementChild.style.width = `${Math.round(Math.min(1, frac) * 100)}%`; };
+
+      // ---------------------------------------------------------- info
+      let infoSekarang = null;
+      async function muatInfo() {
+        const grid = document.getElementById("infoGrid");
+        try {
+          infoSekarang = await rpc("db_cadangan_info");
+          grid.innerHTML = infoSekarang.tabel.map((t) => `<span>${esc(LABEL[t.nama] || t.nama)} <b>${fmt(t.baris)}</b></span>`).join("");
+        } catch (e) {
+          grid.innerHTML = `<span class="db-status err">${esc(e.message)}</span>`;
+        }
+      }
+      muatInfo();
+
+      // ---------------------------------------------------------- unduh
+      async function buatCadangan(onProgress) {
+        const info = await rpc("db_cadangan_info");
+        const total = info.tabel.reduce((a, t) => a + Number(t.baris), 0) || 1;
+        const data = {};
+        let selesai = 0;
+        for (const t of info.tabel) {
+          data[t.nama] = [];
+          for (let o = 0; ; o += BATAS) {
+            const rows = await rpc("db_cadangan_ambil", { p_tabel: t.nama, p_offset: o, p_batas: BATAS });
+            data[t.nama].push(...rows);
+            selesai += rows.length;
+            onProgress?.(selesai / total, `Mengambil ${LABEL[t.nama] || t.nama}... (${fmt(selesai)} / ${fmt(total)} baris)`);
+            if (rows.length < BATAS) break;
+          }
+        }
+        return { meta: { aplikasi: info.aplikasi, versi: info.versi, dibuat: info.dibuat, sekolah: info.sekolah,
+                         tabel: Object.fromEntries(Object.entries(data).map(([k, v]) => [k, v.length])) }, data };
+      }
+
+      async function simpanCadangan(cad, onProgress, awalan = "Cadangan CBT") {
+        onProgress?.(1, "Menyusun file Excel...");
+        const XLSX = await loadXlsx();
+        const wb = XLSX.utils.book_new();
+        const sel = (v) => {
+          if (v === null || v === undefined) return "";
+          if (typeof v === "object") v = JSON.stringify(v);
+          if (typeof v === "string" && v.length > 32000) return v.slice(0, 32000) + " …(terpotong, lengkap di cadangan.json)";
+          return v;
+        };
+        for (const [t, rows] of Object.entries(cad.data)) {
+          const ws = rows.length
+            ? XLSX.utils.json_to_sheet(rows.map((r) => Object.fromEntries(Object.entries(r).map(([k, v]) => [k, sel(v)]))))
+            : XLSX.utils.aoa_to_sheet([["(kosong)"]]);
+          XLSX.utils.book_append_sheet(wb, ws, t.slice(0, 31));
+        }
+        const xlsx = XLSX.write(wb, { type: "array", bookType: "xlsx", compression: true });
+        onProgress?.(1, "Mengemas .zip...");
+        const JSZip = await CBT_RDM.loadZip();
+        const zip = new JSZip();
+        zip.file("cadangan.json", JSON.stringify(cad));
+        zip.file("cadangan.xlsx", xlsx);
+        zip.file("BACA SAYA.txt", `Cadangan A-CBT ${cad.meta.sekolah || ""}\r\nDibuat: ${new Date(cad.meta.dibuat).toLocaleString("id-ID")}\r\n\r\n` +
+          `cadangan.json : untuk Database > Backup > Pulihkan dari Cadangan\r\ncadangan.xlsx : untuk dibaca di Excel\r\n\r\n` +
+          `File ini berisi data pribadi siswa dan password ujian. Simpan di tempat aman.\r\n`);
+        const blob = await zip.generateAsync({ type: "blob", compression: "DEFLATE" });
+        const d = new Date(), p = (n) => String(n).padStart(2, "0");
+        unduhBlob(blob, `${awalan} ${d.getFullYear()}-${p(d.getMonth() + 1)}-${p(d.getDate())} ${p(d.getHours())}${p(d.getMinutes())}.zip`);
+      }
+
+      const unduhBtn = document.getElementById("unduhBtn");
+      const unduhStatus = document.getElementById("unduhStatus");
+      const unduhBar = document.getElementById("unduhBar");
+      unduhBtn.onclick = async () => {
+        unduhBtn.disabled = true;
+        unduhStatus.className = "db-status";
+        const prog = (f, t) => { bar(unduhBar, f); unduhStatus.textContent = t; };
+        try {
+          const cad = await buatCadangan(prog);
+          await simpanCadangan(cad, prog);
+          unduhStatus.textContent = `✅ Cadangan diunduh (${fmt(Object.values(cad.meta.tabel).reduce((a, b) => a + b, 0))} baris).`;
+          toast("Cadangan berhasil diunduh.");
+        } catch (e) {
+          unduhStatus.className = "db-status err";
+          unduhStatus.textContent = e.message;
+          toast(e.message, true);
+        } finally {
+          unduhBtn.disabled = false;
+        }
+      };
+
+      // ---------------------------------------------------------- pulihkan
+      const pulihInfo = document.getElementById("pulihInfo");
+      let cadFile = null;
+      document.getElementById("pulihFile").addEventListener("change", async (ev) => {
+        const f = ev.target.files[0];
+        cadFile = null;
+        pulihInfo.innerHTML = f ? `<p class="note">Membaca ${esc(f.name)}...</p>` : "";
+        if (!f) return;
+        try {
+          let teks;
+          if (/\.zip$/i.test(f.name)) {
+            const JSZip = await CBT_RDM.loadZip();
+            const zip = await JSZip.loadAsync(await f.arrayBuffer());
+            const j = zip.file("cadangan.json");
+            if (!j) throw new Error("File .zip ini tidak berisi cadangan.json.");
+            teks = await j.async("string");
+          } else teks = await f.text();
+          let cad;
+          try { cad = JSON.parse(teks); } catch (_) { throw new Error("Isi file cadangan rusak (bukan JSON)."); }
+          if (cad?.meta?.aplikasi !== "A-CBT" || !cad.data || !Array.isArray(cad.data.periode) || !Array.isArray(cad.data.siswa)) {
+            throw new Error("Ini bukan file cadangan A-CBT.");
+          }
+          if (Number(cad.meta.versi) > 29) throw new Error(`File cadangan dari versi database yang lebih baru (${cad.meta.versi}). Perbarui database dulu.`);
+          cadFile = cad;
+          tampilPulih(f.name);
+        } catch (e) {
+          pulihInfo.innerHTML = `<p class="db-status err">${esc(e.message)}</p>`;
+        }
+      });
+
+      function tampilPulih(nama) {
+        const now = Object.fromEntries((infoSekarang?.tabel || []).map((t) => [t.nama, Number(t.baris)]));
+        const urut = Object.keys(LABEL);
+        const tabel = urut.filter((t) => cadFile.data[t] || now[t] !== undefined);
+        pulihInfo.innerHTML = `
+          <div class="danger-box">
+            <b>File:</b> ${esc(nama)}<br />
+            <b>Dibuat:</b> ${esc(new Date(cadFile.meta.dibuat).toLocaleString("id-ID", { dateStyle: "full", timeStyle: "short" }))}
+            ${cadFile.meta.sekolah ? ` · ${esc(cadFile.meta.sekolah)}` : ""}<br />
+            ⚠ Semua data sekarang akan <b>dihapus</b> dan diganti isi file ini. Siswa yang sedang login akan keluar.
+            Lakukan di luar jam ujian. Akun login guru/operator tidak berubah.
+          </div>
+          <table class="db-tabel">
+            <thead><tr><th>Data</th><th style="text-align:right">Sekarang</th><th style="text-align:right">Di file cadangan</th></tr></thead>
+            <tbody>${tabel.map((t) => {
+              const a = now[t] ?? 0, b = (cadFile.data[t] || []).length;
+              return `<tr class="${a !== b ? "beda" : ""}"><td>${esc(LABEL[t] || t)}</td><td class="n">${fmt(a)}</td><td class="n">${fmt(b)}</td></tr>`;
+            }).join("")}</tbody>
+          </table>
+          <label class="db-cek"><input type="checkbox" id="cadDulu" checked />
+            <span>Unduh cadangan data <b>sekarang</b> dulu sebelum memulihkan (sangat disarankan, untuk berjaga-jaga).</span></label>
+          <div class="db-konfirmasi">
+            <span>Ketik <b>PULIHKAN</b> untuk melanjutkan:</span>
+            <input type="text" class="field-input" id="pulihKonfirmasi" autocomplete="off" />
+            <button type="button" class="btn btn-danger" id="pulihBtn" disabled>Pulihkan Data</button>
+          </div>
+          <div class="progress" id="pulihBar" hidden><div></div></div>
+          <div class="db-status" id="pulihStatus"></div>`;
+        const kon = document.getElementById("pulihKonfirmasi");
+        const btn = document.getElementById("pulihBtn");
+        kon.addEventListener("input", () => (btn.disabled = kon.value.trim() !== "PULIHKAN"));
+        btn.onclick = () => jalankanPulih(btn);
+      }
+
+      let sesiBerjalan = null; // untuk melanjutkan bila terputus saat penerapan
+      let sudahDiubah = false;
+      async function jalankanPulih(btn) {
+        const status = document.getElementById("pulihStatus");
+        const pbar = document.getElementById("pulihBar");
+        const prog = (f, t) => { bar(pbar, f); status.className = "db-status"; status.textContent = t; };
+        btn.disabled = true;
+        document.getElementById("pulihFile").disabled = true;
+        try {
+          if (!sesiBerjalan) {
+            if (document.getElementById("cadDulu").checked) {
+              const cad = await buatCadangan((f, t) => prog(f * 0.2, "Cadangan data sekarang: " + t));
+              await simpanCadangan(cad, (f, t) => prog(0.2, t), "Cadangan CBT sebelum pemulihan");
+            }
+            // kirim ke penampung (belum mengubah data)
+            const sesi = await rpc("db_pulih_mulai");
+            const bagian = [];
+            for (const t of Object.keys(LABEL)) {
+              const rows = cadFile.data[t];
+              if (!Array.isArray(rows)) continue;
+              let mulai = 0;
+              while (mulai < rows.length) {
+                let akhir = mulai, ukuran = 0;
+                while (akhir < rows.length && akhir - mulai < BATAS && ukuran < 1_500_000) ukuran += JSON.stringify(rows[akhir++]).length;
+                bagian.push({ t, rows: rows.slice(mulai, akhir) });
+                mulai = akhir;
+              }
+            }
+            for (let i = 0; i < bagian.length; i++) {
+              prog(0.2 + (0.4 * i) / bagian.length, `Mengunggah isi cadangan... (${i + 1}/${bagian.length}) — data belum diubah`);
+              await rpc("db_pulih_kirim", { p_sesi: sesi, p_urut: i, p_tabel: bagian[i].t, p_baris: bagian[i].rows });
+            }
+            sesiBerjalan = sesi;
+          }
+          // terapkan bertahap
+          let r;
+          do {
+            r = await rpc("db_pulih_terapkan", { p_sesi: sesiBerjalan });
+            sudahDiubah = true;
+            const tot = r.total || 1;
+            prog(0.6 + (0.4 * Math.min(r.langkah, tot)) / tot,
+              r.langkah <= 1 ? "Mengosongkan data lama..." : `Memulihkan ${LABEL[r.tabel] || r.tabel || ""}... (${Math.min(r.langkah - 1, tot)}/${tot})`);
+          } while (!r.selesai);
+          sesiBerjalan = null;
+          sudahDiubah = false;
+          prog(1, "✅ Pemulihan selesai. Halaman akan dimuat ulang...");
+          toast("Data berhasil dipulihkan dari cadangan.");
+          sessionStorage.clear();
+          setTimeout(() => location.reload(), 2500);
+        } catch (e) {
+          status.className = "db-status err";
+          status.innerHTML = esc(e.message) + (sesiBerjalan && sudahDiubah
+            ? `<br />Pemulihan terhenti di tengah; data belum lengkap. Klik untuk melanjutkan dari bagian terakhir. <button type="button" class="btn btn-sm btn-danger" id="lanjutBtn">Lanjutkan Pemulihan</button>`
+            : "<br />Data belum diubah.");
+          document.getElementById("lanjutBtn")?.addEventListener("click", (ev) => jalankanPulih(ev.currentTarget));
+          btn.disabled = false;
+          toast(e.message, true);
+        } finally {
+          document.getElementById("pulihFile").disabled = sudahDiubah;
+        }
+      }
+    })();
+  </script>
+</body>
+</html>

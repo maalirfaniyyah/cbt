@@ -1,0 +1,261 @@
+<!DOCTYPE html>
+<html lang="id">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
+  <meta name="theme-color" content="#0f766e" id="themeColorMeta" />
+  <title>Data Manager — CBT MA Al-Irfaniyyah</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:wght@400;500;600;700;800&display=swap" rel="stylesheet" />
+  <link rel="stylesheet" href="/assets/app.css?v=20" />
+  <style>
+    .db-body { padding: 4px 18px 18px; display: grid; gap: 14px; }
+    .db-tabel { width: 100%; border-collapse: collapse; font-size: 0.86rem; }
+    .db-tabel th, .db-tabel td { padding: 8px 12px; border-bottom: 1px solid var(--border); text-align: left; vertical-align: middle; }
+    .db-tabel th { font-size: 0.74rem; text-transform: uppercase; color: var(--text-muted); }
+    .db-tabel .n { text-align: right; font-variant-numeric: tabular-nums; }
+    .db-scroll { overflow-x: auto; }
+    .meter { height: 8px; border-radius: 999px; background: var(--surface-soft); border: 1px solid var(--border); overflow: hidden; margin-top: 8px; }
+    .meter > div { height: 100%; background: var(--primary, #0f766e); }
+    .meter.warn > div { background: #f59e0b; }
+    .meter.bahaya > div { background: #ef4444; }
+    .stat-sub { font-size: 0.78rem; color: var(--text-muted); margin-top: 4px; }
+    .note { font-size: 0.8rem; color: var(--text-muted); line-height: 1.55; }
+    .tag-aktif { font-size: 0.72rem; font-weight: 700; padding: 2px 8px; border-radius: 999px; background: rgba(16, 185, 129, 0.12); color: #047857; }
+    .db-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(230px, 1fr)); gap: 6px 18px; font-size: 0.86rem; }
+    .db-grid span { display: flex; justify-content: space-between; border-bottom: 1px dashed var(--border); padding: 4px 0; }
+    .db-aksi { display: flex; gap: 10px; flex-wrap: wrap; align-items: center; justify-content: flex-end; }
+    .bar-mini { display: inline-block; height: 6px; border-radius: 3px; background: var(--primary, #0f766e); opacity: 0.55; vertical-align: middle; margin-right: 6px; }
+  </style>
+  <script src="/assets/favicon.js?v=1"></script>
+</head>
+<body data-roles="operator" data-page-title="Data Manager">
+  <main class="content">
+    <section class="stats-grid" id="statsGrid"></section>
+
+    <section class="page-card">
+      <div class="page-card-head">
+        <div>
+          <h2>Hapus Data Ujian Lama</h2>
+          <p>Menghapus jadwal, hasil &amp; jawaban siswa, pengawas, nomor peserta, dan alokasi pengawas dari satu tahun pelajaran yang sudah lewat. <b>Bank soal tetap ada.</b>
+            Unduh <a href="/db-backup.html">cadangan</a> dulu bila datanya masih ingin disimpan.</p>
+        </div>
+      </div>
+      <div class="db-body"><div class="db-scroll" id="periodeBox"><p class="note">Memuat...</p></div></div>
+    </section>
+
+    <section class="page-card">
+      <div class="page-card-head">
+        <div>
+          <h2>Bersihkan Log &amp; Sesi</h2>
+          <p>Membuang catatan sementara yang tidak dipakai lagi. Tidak menyentuh data siswa, soal, maupun nilai.</p>
+        </div>
+      </div>
+      <div class="db-body" id="bersihBox"><p class="note">Memuat...</p></div>
+    </section>
+
+    <section class="page-card">
+      <div class="page-card-head">
+        <div>
+          <h2>Isi Database per Tabel</h2>
+          <p>Jumlah baris dan ruang yang dipakai tiap tabel.</p>
+        </div>
+        <button type="button" class="btn btn-ghost btn-sm" id="muatBtn">↻ Muat ulang</button>
+      </div>
+      <div class="db-body"><div class="db-scroll" id="tabelBox"></div></div>
+    </section>
+  </main>
+
+  <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
+  <script src="/supabase-config.js"></script>
+  <script src="/supabase-client.js"></script>
+  <script src="/layout.js?v=12"></script>
+  <script src="/assets/crud.js?v=7"></script>
+  <script>
+    (() => {
+      if (!window.CBT_LAYOUT?.pageAllowed) return;
+      const db = CBT_AUTH.db;
+      const { toast, esc } = CBT_CRUD;
+      const LABEL = {
+        sekolah: "Profil sekolah", periode: "Tahun pelajaran", jurusan: "Jurusan", guru: "Guru", kelas: "Kelas", siswa: "Siswa",
+        mapel: "Mata pelajaran", jenis_ujian: "Jenis ujian", ruang: "Ruang", sesi: "Sesi", ekstrakurikuler: "Ekstrakurikuler",
+        jabatan: "Jabatan", guru_jabatan: "Jabatan guru", mengajar: "Guru mengajar", pembina_ekskul: "Pembina ekskul",
+        peserta: "Nomor peserta", pengawas_ruang: "Alokasi pengawas", bank_soal: "Bank soal", soal: "Soal", ujian: "Jadwal ujian",
+        pengawas: "Pengawas jadwal", hasil_ujian: "Hasil ujian", jawaban: "Jawaban siswa", pengumuman: "Pengumuman",
+        log_aktivitas: "Catatan aktivitas", profil: "Kaitan akun", siswa_sesi: "Sesi login siswa", siswa_login_gagal: "Login siswa gagal"
+      };
+      const KUOTA_DB = 500 * 1024 * 1024, KUOTA_STORAGE = 1024 * 1024 * 1024; // paket gratis Supabase
+      const fmt = (n) => Number(n || 0).toLocaleString("id-ID");
+      const mb = (b) => {
+        b = Number(b || 0);
+        return b >= 1024 * 1024 * 1024 ? `${(b / 1024 ** 3).toLocaleString("id-ID", { maximumFractionDigits: 2 })} GB`
+          : b >= 1024 * 1024 ? `${(b / 1024 ** 2).toLocaleString("id-ID", { maximumFractionDigits: 1 })} MB`
+          : `${Math.max(1, Math.round(b / 1024))} KB`;
+      };
+      const semester = (s) => (Number(s) === 1 ? "Ganjil" : "Genap");
+      const pesan = (e) => {
+        const m = e?.message || String(e);
+        if (e?.code === "PGRST202" || /Could not find the function/i.test(m)) return "Fitur Database belum aktif di database (SQL 029).";
+        return m;
+      };
+      const rpc = async (fn, args) => {
+        const { data, error } = await db.rpc(fn, args);
+        if (error) throw new Error(pesan(error));
+        return data;
+      };
+      const modal = CBT_CRUD.createModal();
+
+      let st = null;
+      async function muat() {
+        try {
+          st = await rpc("db_statistik");
+        } catch (e) {
+          document.getElementById("statsGrid").innerHTML = `<div class="card"><div class="stat-label">Gagal memuat</div><div class="stat-sub">${esc(e.message)}</div></div>`;
+          ["periodeBox", "bersihBox", "tabelBox"].forEach((id) => (document.getElementById(id).innerHTML = ""));
+          return;
+        }
+        gambarStat();
+        gambarPeriode();
+        gambarBersih();
+        gambarTabel();
+      }
+
+      const meter = (pakai, kuota) => {
+        const f = Math.min(1, pakai / kuota);
+        return `<div class="meter ${f > 0.9 ? "bahaya" : f > 0.7 ? "warn" : ""}"><div style="width:${Math.max(1, f * 100)}%"></div></div>`;
+      };
+      function gambarStat() {
+        const baris = (n) => Number(st.tabel.find((t) => t.nama === n)?.baris || 0);
+        const kartu = [
+          { label: "Ukuran Database", value: mb(st.ukuran_db), sub: `dari ${mb(KUOTA_DB)} (paket gratis)` + meter(st.ukuran_db, KUOTA_DB) },
+          st.storage ? { label: "File Storage (gambar & foto)", value: mb(st.storage.ukuran), sub: `${fmt(st.storage.file)} file, dari ${mb(KUOTA_STORAGE)}` + meter(st.storage.ukuran, KUOTA_STORAGE) } : null,
+          { label: "Jawaban Siswa", value: fmt(baris("jawaban")), sub: `${fmt(baris("hasil_ujian"))} hasil ujian` },
+          { label: "Soal", value: fmt(baris("soal")), sub: `${fmt(baris("bank_soal"))} bank soal` },
+          { label: "Siswa", value: fmt(baris("siswa")), sub: `${fmt(baris("guru"))} guru` }
+        ].filter(Boolean);
+        document.getElementById("statsGrid").innerHTML = kartu
+          .map((s) => `<div class="card"><div class="stat-label">${s.label}</div><div class="stat-value">${s.value}</div><div class="stat-sub">${s.sub}</div></div>`).join("");
+      }
+
+      function gambarPeriode() {
+        const box = document.getElementById("periodeBox");
+        if (!st.periode.length) { box.innerHTML = `<p class="note">Belum ada tahun pelajaran.</p>`; return; }
+        box.innerHTML = `<table class="db-tabel">
+          <thead><tr><th>Tahun Pelajaran</th><th class="n">Jadwal</th><th class="n">Hasil</th><th class="n">Jawaban</th><th class="n">No. Peserta</th><th class="n">Alokasi Pengawas</th><th class="n">Bank Soal (tetap)</th><th></th></tr></thead>
+          <tbody>${st.periode.map((p) => {
+            const kosong = !p.ujian && !p.hasil && !p.peserta && !p.pengawas_ruang;
+            return `<tr>
+              <td><b>${esc(p.tahun)}</b> ${semester(p.semester)} ${p.aktif ? `<span class="tag-aktif">AKTIF</span>` : ""}</td>
+              <td class="n">${fmt(p.ujian)}</td><td class="n">${fmt(p.hasil)}</td><td class="n">${fmt(p.jawaban)}</td>
+              <td class="n">${fmt(p.peserta)}</td><td class="n">${fmt(p.pengawas_ruang)}</td><td class="n">${fmt(p.bank_soal)}</td>
+              <td class="n">${p.aktif ? `<span class="note">periode aktif</span>`
+                : kosong ? `<span class="note">kosong</span>`
+                : `<button type="button" class="btn btn-sm btn-danger" data-hapus="${p.id}">Hapus</button>`}</td></tr>`;
+          }).join("")}</tbody></table>`;
+        box.querySelectorAll("[data-hapus]").forEach((b) => (b.onclick = () => hapusPeriode(st.periode.find((p) => p.id === Number(b.dataset.hapus)))));
+      }
+
+      function hapusPeriode(p) {
+        const nama = `${p.tahun} ${semester(p.semester)}`;
+        modal.head.textContent = `Hapus Data Ujian ${nama}`;
+        modal.body.innerHTML = `<form novalidate>
+            <p>Data berikut akan dihapus <b>permanen</b>:</p>
+            <div class="db-grid">
+              <span>Jadwal ujian <b>${fmt(p.ujian)}</b></span><span>Hasil ujian <b>${fmt(p.hasil)}</b></span>
+              <span>Jawaban siswa <b>${fmt(p.jawaban)}</b></span><span>Nomor peserta <b>${fmt(p.peserta)}</b></span>
+              <span>Alokasi pengawas <b>${fmt(p.pengawas_ruang)}</b></span>
+            </div>
+            <p class="note">Bank soal, siswa, guru, dan data master tidak terhapus. Rekap nilai, analisis soal, dan Setting Rapor untuk periode ini tidak akan bisa dibuka lagi.
+              Bila masih perlu, <a href="/db-backup.html" target="_blank">unduh cadangan</a> dulu.</p>
+            <div class="field"><label for="kHapus">Ketik <b>HAPUS</b> untuk melanjutkan</label>
+              <input class="field-input" id="kHapus" autocomplete="off" /></div>
+            <div class="form-error" role="alert"></div>
+          </form>`;
+        modal.foot.innerHTML = `<button type="button" class="btn btn-ghost" data-act="cancel">Batal</button>
+          <button type="button" class="btn btn-danger" data-act="save" disabled>Hapus Permanen</button>`;
+        modal.open();
+        const f = modal.body.querySelector("form"), inp = f.querySelector("#kHapus"), err = f.querySelector(".form-error");
+        const ok = modal.foot.querySelector('[data-act="save"]');
+        inp.focus();
+        inp.oninput = () => (ok.disabled = inp.value.trim() !== "HAPUS");
+        f.onsubmit = (e) => { e.preventDefault(); if (!ok.disabled) ok.click(); };
+        modal.foot.querySelector('[data-act="cancel"]').onclick = modal.close;
+        ok.onclick = async () => {
+          ok.disabled = true;
+          ok.textContent = "Menghapus...";
+          try {
+            const r = await rpc("db_hapus_periode", { p_periode_id: p.id, p_konfirmasi: "HAPUS" });
+            modal.close();
+            toast(`Data ujian ${r.periode} dihapus: ${fmt(r.ujian)} jadwal, ${fmt(r.hasil)} hasil, ${fmt(r.jawaban)} jawaban.`);
+            muat();
+          } catch (e) {
+            err.textContent = e.message;
+            err.classList.add("show");
+            ok.disabled = false;
+            ok.textContent = "Hapus Permanen";
+          }
+        };
+      }
+
+      function gambarBersih() {
+        const box = document.getElementById("bersihBox");
+        const s = st.sesi, l = st.log;
+        box.innerHTML = `
+          <div class="db-grid">
+            <span>Sesi login siswa kedaluwarsa <b>${fmt(s.kedaluwarsa)}</b></span>
+            <span>Catatan login gagal (&gt; 1 hari) <b>${fmt(s.login_gagal_lama)}</b></span>
+            <span>Catatan aktivitas guru <b>${fmt(l.baris)}</b></span>
+            <span>&nbsp;&nbsp;lebih dari 30 hari <b>${fmt(l.lama30)}</b></span>
+            <span>&nbsp;&nbsp;lebih dari 90 hari <b>${fmt(l.lama90)}</b></span>
+          </div>
+          <p class="note">Sesi siswa yang masih aktif tidak dihapus, jadi siswa yang sedang ujian tidak terganggu. Catatan aktivitas lebih dari 1 tahun sudah terhapus otomatis.</p>
+          <div class="db-aksi">
+            <label class="note">Catatan aktivitas:
+              <select class="field-input filter-select" id="logHari">
+                <option value="">Jangan dihapus</option>
+                <option value="90" selected>Hapus yang lebih dari 90 hari</option>
+                <option value="30">Hapus yang lebih dari 30 hari</option>
+                <option value="0">Hapus semua</option>
+              </select>
+            </label>
+            <button type="button" class="btn btn-solid" id="bersihBtn">🧹 Bersihkan</button>
+          </div>`;
+        document.getElementById("bersihBtn").onclick = async (ev) => {
+          const btn = ev.currentTarget;
+          const v = document.getElementById("logHari").value;
+          const nLog = v === "" ? 0 : v === "0" ? l.baris : v === "30" ? l.lama30 : l.lama90;
+          const ya = await CBT_CRUD.confirmDialog({
+            title: "Bersihkan Log & Sesi",
+            message: `Akan dihapus: ${fmt(s.kedaluwarsa)} sesi kedaluwarsa, ${fmt(s.login_gagal_lama)} catatan login gagal, dan ${fmt(nLog)} catatan aktivitas. Lanjutkan?`,
+            okText: "Bersihkan", danger: v === "0"
+          });
+          if (!ya) return;
+          btn.disabled = true;
+          try {
+            const r = await rpc("db_bersihkan", { p_log_hari: v === "" ? null : Number(v) });
+            toast(`Dibersihkan: ${fmt(r.sesi)} sesi, ${fmt(r.login_gagal)} login gagal, ${fmt(r.log)} catatan aktivitas.`);
+            muat();
+          } catch (e) {
+            toast(e.message, true);
+            btn.disabled = false;
+          }
+        };
+      }
+
+      function gambarTabel() {
+        const max = Math.max(...st.tabel.map((t) => Number(t.ukuran)), 1);
+        const rows = [...st.tabel].sort((a, b) => b.ukuran - a.ukuran);
+        document.getElementById("tabelBox").innerHTML = `<table class="db-tabel">
+          <thead><tr><th>Data</th><th class="n">Baris</th><th>Ukuran</th></tr></thead>
+          <tbody>${rows.map((t) => `<tr><td>${esc(LABEL[t.nama] || t.nama)} <span class="note">${esc(t.nama)}</span></td>
+            <td class="n">${fmt(t.baris)}</td>
+            <td><span class="bar-mini" style="width:${Math.max(2, (t.ukuran / max) * 120)}px"></span>${mb(t.ukuran)}</td></tr>`).join("")}</tbody></table>`;
+      }
+
+      document.getElementById("muatBtn").onclick = muat;
+      muat();
+    })();
+  </script>
+</body>
+</html>

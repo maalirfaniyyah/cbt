@@ -1,0 +1,381 @@
+<!DOCTYPE html>
+<html lang="id">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
+  <meta name="theme-color" content="#0f766e" id="themeColorMeta" />
+  <title>Setting Rapor — CBT MA Al-Irfaniyyah</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:wght@400;500;600;700;800&display=swap" rel="stylesheet" />
+  <link rel="stylesheet" href="/assets/app.css?v=20" />
+  <style>
+    .rp-body { padding: 4px 18px 18px; display: grid; gap: 14px; }
+    .rp-drop { border: 2px dashed var(--border); border-radius: 14px; padding: 26px; text-align: center; cursor: pointer; background: var(--surface-soft); }
+    .rp-drop.over { border-color: var(--primary, #0f766e); }
+    .rp-drop b { display: block; font-size: 1rem; margin-bottom: 4px; }
+    .rp-opsi { display: flex; flex-wrap: wrap; gap: 10px 22px; align-items: center; font-size: 0.9rem; }
+    .rp-opsi label { display: flex; gap: 6px; align-items: center; }
+    .rp-file { border: 1px solid var(--border); border-radius: 14px; overflow: hidden; }
+    .rp-file-h { display: flex; flex-wrap: wrap; gap: 10px; align-items: center; padding: 12px 14px; background: var(--surface-soft); border-bottom: 1px solid var(--border); }
+    .rp-file-h .rp-nm { font-weight: 700; flex: 1; min-width: 200px; overflow-wrap: anywhere; }
+    .rp-file-h select { min-width: 150px; }
+    .rp-file table { width: 100%; border-collapse: collapse; font-size: 0.88rem; }
+    .rp-file th, .rp-file td { padding: 8px 12px; border-bottom: 1px solid var(--border); text-align: left; vertical-align: top; }
+    .rp-file th { font-size: 0.75rem; text-transform: uppercase; color: var(--text-muted); }
+    .rp-file select { max-width: 100%; }
+    .rp-msg { padding: 10px 14px; font-size: 0.85rem; }
+    .rp-msg.err { color: #b91c1c; }
+    .rp-hasil { font-size: 0.82rem; line-height: 1.6; }
+    .rp-hasil .ok { color: #047857; font-weight: 700; }
+    .rp-hasil .warn { color: #b45309; }
+    .rp-hasil details summary { cursor: pointer; }
+    .note { font-size: 0.8rem; color: var(--text-muted); line-height: 1.55; }
+    .rp-aksi { display: flex; gap: 10px; justify-content: flex-end; flex-wrap: wrap; }
+    .rp-langkah { margin: 0; padding-left: 20px; line-height: 1.7; font-size: 0.88rem; }
+  </style>
+  <script src="/assets/favicon.js?v=1"></script>
+</head>
+<body data-roles="operator,guru" data-page-title="Setting Rapor">
+  <main class="content">
+    <section class="page-card">
+      <div class="page-card-head">
+        <div>
+          <h2>Isi Template Nilai RDM</h2>
+          <p>Nilai hasil ujian CBT diisikan ke template dari <b>Raport Digital Madrasah (RDM)</b>, lalu file diunggah kembali ke RDM. <span id="periodeTeks"></span></p>
+        </div>
+      </div>
+      <div class="rp-body">
+        <ol class="rp-langkah">
+          <li>Di RDM, unduh template nilai (mis. <b>Template SAS-X.A-Bahasa Inggris.xlsx</b> atau <b>Template Nilai Sumatif-…</b>).</li>
+          <li>Unggah template di sini (boleh banyak sekaligus). Kelas/Mapel dibaca otomatis dari template.</li>
+          <li>Pilih sumber nilai tiap sheet, lalu klik <b>Isi &amp; Unduh</b>. Hanya kolom <b>Nilai</b> yang diisi; ID Siswa dan isi lain tidak diubah.</li>
+          <li>Unggah file hasil ke RDM seperti biasa.</li>
+        </ol>
+        <label class="rp-drop" id="drop">
+          <input type="file" id="fileInput" accept=".xlsx" multiple hidden />
+          <b>📂 Pilih atau seret template RDM (.xlsx) ke sini</b>
+          <span class="note">Template SAS / Sumatif dari RDM. File tidak diunggah ke server; diproses di browser ini.</span>
+        </label>
+        <div class="rp-opsi">
+          <label>Bila ada beberapa jadwal:
+            <select class="field-input filter-select" id="cara">
+              <option value="max">Nilai tertinggi</option>
+              <option value="avg">Rata-rata</option>
+              <option value="last">Jadwal terakhir</option>
+            </select>
+          </label>
+          <label><input type="checkbox" id="timpa" checked /> Timpa nilai yang sudah ada di template</label>
+          <button type="button" class="btn btn-sm btn-ghost" id="katrolBtn" title="Remedial (perbaikan nilai) sebelum diisikan ke RDM">⚖ Remedial (Perbaikan Nilai)</button>
+          <span class="note" id="katrolInfo"></span>
+        </div>
+        <div id="files"></div>
+        <div class="rp-aksi" id="aksi" hidden>
+          <button type="button" class="btn btn-ghost" id="resetBtn">Kosongkan daftar</button>
+          <button type="button" class="btn btn-solid" id="isiBtn">⬇ Isi &amp; Unduh</button>
+        </div>
+      </div>
+    </section>
+  </main>
+
+  <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
+  <script src="/supabase-config.js"></script>
+  <script src="/supabase-client.js"></script>
+  <script src="/layout.js?v=12"></script>
+  <script src="/assets/crud.js?v=7"></script>
+  <script src="/assets/rdm.js?v=1"></script>
+  <script>
+    (() => {
+      if (!window.CBT_LAYOUT?.pageAllowed) return;
+      const db = CBT_AUTH.db;
+      const { toast, esc } = CBT_CRUD;
+      const R = window.CBT_RDM;
+      const filesEl = document.getElementById("files");
+      const aksi = document.getElementById("aksi");
+      const caraEl = document.getElementById("cara");
+      const timpaEl = document.getElementById("timpa");
+      const MAP_KEY = "cbt_rdm_peta";
+      const peta = (() => { try { return JSON.parse(localStorage.getItem(MAP_KEY) || "{}"); } catch (_) { return {}; } })();
+      const simpanPeta = () => localStorage.setItem(MAP_KEY, JSON.stringify(peta));
+      let periode = null, kelasList = [], mapelList = [];
+      const berkas = []; // { file, data(R.baca), kelasId, mapelId, nilai(rapor_nilai), sumber: {sheet: value}, el }
+
+      const siap = (async () => {
+        const [p, k, m] = await Promise.all([
+          db.from("periode").select("id, tahun, semester").eq("aktif", true).maybeSingle(),
+          db.from("kelas").select("id, nama, tingkat").order("tingkat").order("nama"),
+          db.from("mapel").select("id, kode, nama").order("nama")
+        ]);
+        periode = p.data;
+        kelasList = k.data || [];
+        mapelList = m.data || [];
+        document.getElementById("periodeTeks").textContent = periode
+          ? `Nilai diambil dari periode aktif ${periode.tahun} semester ${periode.semester == 1 ? "Ganjil" : "Genap"}.`
+          : "Belum ada periode aktif (atur di Tahun Pelajaran).";
+      })();
+
+      const pesan = (error) => {
+        const m = error?.message || String(error);
+        if (error?.code === "PGRST202" || /Could not find the function/i.test(m)) return "Fitur Setting Rapor belum aktif di database (SQL 028).";
+        return m;
+      };
+
+      // ---------------------------------------------------------- unggah
+      const drop = document.getElementById("drop");
+      const input = document.getElementById("fileInput");
+      input.addEventListener("change", () => { tambah([...input.files]); input.value = ""; });
+      ["dragenter", "dragover"].forEach((ev) => drop.addEventListener(ev, (e) => { e.preventDefault(); drop.classList.add("over"); }));
+      ["dragleave", "drop"].forEach((ev) => drop.addEventListener(ev, (e) => { e.preventDefault(); drop.classList.remove("over"); }));
+      drop.addEventListener("drop", (e) => tambah([...e.dataTransfer.files].filter((f) => /\.xlsx$/i.test(f.name))));
+
+      async function tambah(list) {
+        await siap;
+        for (const file of list) {
+          if (berkas.some((b) => b.file.name === file.name)) { toast(`${file.name} sudah ada di daftar.`, true); continue; }
+          const b = { file, sumber: {}, el: document.createElement("div") };
+          b.el.className = "rp-file";
+          b.el.innerHTML = `<div class="rp-msg">Membaca ${esc(file.name)}...</div>`;
+          filesEl.appendChild(b.el);
+          berkas.push(b);
+          try {
+            b.data = await R.baca(await file.arrayBuffer(), file.name);
+            b.sheets = b.data.sheets.filter((s) => s.rdm && s.baris.length);
+            if (!b.sheets.length) throw new Error("Bukan template nilai RDM (kolom ID Siswa/Nilai tidak ditemukan).");
+            const s0 = b.sheets[0];
+            const pk = peta[`k:${R._norm(s0.kelas)}`], pm = peta[`m:${R._norm(s0.mapel)}`];
+            b.kelasId = (kelasList.find((k) => k.id === pk) || R.cocokNama(s0.kelas, kelasList))?.id || null;
+            b.mapelId = (mapelList.find((m) => m.id === pm) || R.cocokNama(s0.mapel, mapelList))?.id || null;
+            await muatNilai(b);
+          } catch (e) {
+            b.galat = e.message;
+            gambar(b);
+          }
+        }
+        aksi.hidden = !berkas.length;
+      }
+
+      async function muatNilai(b) {
+        b.nilai = null;
+        b.galatNilai = null;
+        if (b.kelasId && b.mapelId && periode) {
+          const { data, error } = await db.rpc("rapor_nilai", { p_periode_id: periode.id, p_kelas_id: b.kelasId, p_mapel_id: b.mapelId });
+          if (error) b.galatNilai = pesan(error);
+          else b.nilai = data;
+        }
+        // sumber bawaan per sheet
+        const jadwal = b.nilai?.jadwal || [];
+        const jenis = [...new Map(jadwal.map((j) => [j.jenis_id, j])).values()];
+        for (const s of b.sheets) {
+          if (b.sumber[s.nama] && opsiSumber(b).some((o) => o.v === b.sumber[s.nama])) continue;
+          let v = "";
+          if (/^(A?SAS|PAS|PAT)/i.test(s.nama) || /SAS|PAS|PAT/i.test(s.judul)) {
+            const j = jenis.find((x) => /SAS|PAS|PAT|AKHIR/i.test(`${x.jenis_kode} ${x.jenis}`)) || (jenis.length === 1 ? jenis[0] : null);
+            if (j) v = `j:${j.jenis_id}`;
+          }
+          b.sumber[s.nama] = v;
+        }
+        gambar(b);
+      }
+
+      function opsiSumber(b) {
+        const jadwal = b.nilai?.jadwal || [];
+        const jenis = [...new Map(jadwal.map((j) => [j.jenis_id, j])).values()];
+        const tgl = (d) => new Date(d + "T00:00:00").toLocaleDateString("id-ID", { day: "numeric", month: "short" });
+        return [
+          { v: "", t: "— Jangan diisi —" },
+          ...jenis.map((j) => ({ v: `j:${j.jenis_id}`, t: `Semua ${j.jenis_kode} — ${j.jenis} (${jadwal.filter((x) => x.jenis_id === j.jenis_id).length} jadwal)` })),
+          ...jadwal.map((j) => ({ v: `u:${j.id}`, t: `${j.jenis_kode} · ${tgl(j.tanggal)} · ${j.bank}${j.bank_nama ? " " + j.bank_nama : ""}${j.harian ? " (harian)" : ""} — ${j.selesai} selesai` }))
+        ];
+      }
+
+      // nilai satu siswa CBT untuk satu sumber; { v, essay }
+      function nilaiSiswa(b, s, sumber) {
+        if (!sumber || !s) return { v: null, essay: false };
+        const jadwal = b.nilai.jadwal;
+        const ids = sumber.startsWith("u:") ? [Number(sumber.slice(2))]
+          : jadwal.filter((j) => `j:${j.jenis_id}` === sumber).map((j) => j.id);
+        const ada = ids.filter((id) => s.n[id] !== undefined);
+        const essay = ids.some((id) => (s.e || []).includes(id));
+        if (!ada.length) return { v: null, essay };
+        const nilai = ada.map((id) => Number(s.n[id]));
+        const cara = caraEl.value;
+        let v;
+        if (cara === "avg") v = nilai.reduce((a, c) => a + c, 0) / nilai.length;
+        else if (cara === "last") v = Number(s.n[ada.sort((a, c) => jadwal.findIndex((j) => j.id === a) - jadwal.findIndex((j) => j.id === c)).pop()]);
+        else v = Math.max(...nilai);
+        return { v, essay };
+      }
+
+      // Remedial (perbaikan nilai): sebaran nilai satu sheet dipetakan linear ke [min, maks]
+      let katrol = null; // { maks, min }
+      function nilaiSheet(b, sh) {
+        const sumber = b.sumber[sh.nama];
+        const out = { peta: new Map(), kosong: [], essay: [], hilang: [], asli: [] };
+        if (!sumber || !b.nilai) return out;
+        for (const r of sh.baris) {
+          const s = R.cariSiswa(r, b.nilai.siswa);
+          if (!s) { out.hilang.push(r.nama); continue; }
+          const n = nilaiSiswa(b, s, sumber);
+          if (n.v !== null) { out.peta.set(r.r, n.v); out.asli.push(n.v); }
+          else if (n.essay) out.essay.push(r.nama);
+          else out.kosong.push(r.nama);
+        }
+        if (katrol && out.asli.length) {
+          const lo = Math.min(...out.asli), hi = Math.max(...out.asli);
+          for (const [r, v] of out.peta) {
+            out.peta.set(r, hi === lo ? katrol.maks : katrol.min + ((v - lo) * (katrol.maks - katrol.min)) / (hi - lo));
+          }
+          out.rentang = [lo, hi];
+        }
+        return out;
+      }
+
+      function ringkas(b, sh) {
+        if (!b.sumber[sh.nama] || !b.nilai) return "";
+        const h = nilaiSheet(b, sh);
+        const isi = h.peta.size, { kosong, essay, hilang } = h;
+        const bulat = (x) => Math.round(x);
+        const daftar = (judul, arr, kelas) => arr.length ? `<details><summary class="${kelas}">${arr.length} ${judul}</summary>${arr.map(esc).join(", ")}</details>` : "";
+        return `<span class="ok">${isi}/${sh.baris.length} terisi</span>
+          ${h.rentang ? `<div class="note">⚖ remedial: ${bulat(h.rentang[0])}–${bulat(h.rentang[1])} → ${h.rentang[0] === h.rentang[1] ? katrol.maks : `${katrol.min}–${katrol.maks}`}</div>` : ""}
+          ${daftar("tanpa nilai (tidak ikut / belum selesai)", kosong, "warn")}
+          ${daftar("essay belum dinilai (dikosongkan)", essay, "warn")}
+          ${daftar("tidak ditemukan di CBT (NISN/NIS beda)", hilang, "warn")}`;
+      }
+
+      function gambar(b) {
+        if (b.galat) {
+          b.el.innerHTML = `<div class="rp-file-h"><span class="rp-nm">📄 ${esc(b.file.name)}</span><button type="button" class="btn btn-sm btn-ghost" data-hapus>✕</button></div><div class="rp-msg err">${esc(b.galat)}</div>`;
+        } else {
+          const s0 = b.sheets[0];
+          const opsi = opsiSumber(b);
+          b.el.innerHTML = `
+            <div class="rp-file-h">
+              <span class="rp-nm">📄 ${esc(b.file.name)}<br /><span class="note">Di template: ${esc(s0.kelasMapel)} · ${b.sheets.length} sheet · ${s0.baris.length} siswa</span></span>
+              <select class="field-input" data-kelas aria-label="Kelas CBT"><option value="">— pilih kelas CBT —</option>${kelasList.map((k) => `<option value="${k.id}" ${k.id === b.kelasId ? "selected" : ""}>${esc(k.nama)}</option>`).join("")}</select>
+              <select class="field-input" data-mapel aria-label="Mapel CBT"><option value="">— pilih mapel CBT —</option>${mapelList.map((m) => `<option value="${m.id}" ${m.id === b.mapelId ? "selected" : ""}>${esc(m.nama)}</option>`).join("")}</select>
+              <button type="button" class="btn btn-sm btn-ghost" data-hapus title="Keluarkan dari daftar">✕</button>
+            </div>
+            ${!b.kelasId || !b.mapelId ? `<div class="rp-msg err">Kelas/mapel "${esc(s0.kelasMapel)}" tidak ditemukan otomatis di CBT. Pilih kelas dan mapel yang sesuai.</div>`
+              : b.galatNilai ? `<div class="rp-msg err">${esc(b.galatNilai)}</div>`
+              : !b.nilai?.jadwal.length ? `<div class="rp-msg err">Belum ada jadwal ${esc(mapelList.find((m) => m.id === b.mapelId)?.nama || "")} untuk kelas ini di periode aktif${b.nilai?.akses === "guru" ? " yang bisa Anda akses (hanya bank soal milik Anda, atau kelas yang Anda walikan)" : ""}.</div>`
+              : `<table><thead><tr><th>Sheet</th><th>Sumber nilai</th><th>Hasil</th></tr></thead><tbody>
+                  ${b.sheets.map((sh) => `<tr>
+                    <td><b>${esc(sh.nama)}</b>${sh.judul && sh.judul !== sh.nama ? `<div class="note">${esc(sh.judul)}</div>` : ""}</td>
+                    <td><select class="field-input" data-sheet="${esc(sh.nama)}">${opsi.map((o) => `<option value="${esc(o.v)}" ${o.v === b.sumber[sh.nama] ? "selected" : ""}>${esc(o.t)}</option>`).join("")}</select></td>
+                    <td class="rp-hasil">${ringkas(b, sh) || `<span class="note">tidak diubah</span>`}</td>
+                  </tr>`).join("")}
+                </tbody></table>`}`;
+          b.el.querySelector("[data-kelas]").onchange = async (e) => {
+            b.kelasId = Number(e.target.value) || null;
+            if (b.kelasId) { peta[`k:${R._norm(s0.kelas)}`] = b.kelasId; simpanPeta(); }
+            await muatNilai(b);
+          };
+          b.el.querySelector("[data-mapel]").onchange = async (e) => {
+            b.mapelId = Number(e.target.value) || null;
+            if (b.mapelId) { peta[`m:${R._norm(s0.mapel)}`] = b.mapelId; simpanPeta(); }
+            await muatNilai(b);
+          };
+          b.el.querySelectorAll("[data-sheet]").forEach((sel) => (sel.onchange = () => { b.sumber[sel.dataset.sheet] = sel.value; gambar(b); }));
+        }
+        b.el.querySelector("[data-hapus]").onclick = () => {
+          berkas.splice(berkas.indexOf(b), 1);
+          b.el.remove();
+          aksi.hidden = !berkas.length;
+        };
+      }
+
+      caraEl.addEventListener("change", () => berkas.forEach((b) => !b.galat && gambar(b)));
+
+      // ---------------------------------------------------------- dialog remedial
+      const modal = CBT_CRUD.createModal();
+      const katrolInfo = document.getElementById("katrolInfo");
+      function tampilKatrol() {
+        katrolInfo.innerHTML = katrol
+          ? `<span style="font-weight:700;padding:2px 8px;border-radius:999px;background:#fef3c7;color:#92400e;border:1px solid #f59e0b">⚖ Remedial aktif: ${katrol.min}–${katrol.maks}</span> <a href="#" id="katrolOff">matikan</a>`
+          : "";
+        document.getElementById("katrolOff")?.addEventListener("click", (e) => { e.preventDefault(); katrol = null; tampilKatrol(); });
+        berkas.forEach((b) => !b.galat && gambar(b));
+      }
+      document.getElementById("katrolBtn").onclick = () => {
+        modal.head.textContent = "Remedial (Perbaikan Nilai)";
+        modal.body.innerHTML = `<form novalidate>
+            <p class="note">Nilai tiap sheet disebar ulang secara proporsional: nilai terendah siswa menjadi <b>Nilai Terendah</b>, nilai tertinggi menjadi <b>Nilai Tertinggi</b>, urutan siswa tetap. Hanya untuk file RDM yang diunduh; nilai di CBT tidak berubah.</p>
+            <div class="field"><label for="kMaks">Nilai Tertinggi <span class="req">*</span></label>
+              <input class="field-input" id="kMaks" type="number" min="1" max="100" step="1" value="${katrol?.maks ?? 100}" />
+              <small>Diisi nilai puluhan maksimal 100, misal 80 sampai 100.</small></div>
+            <div class="field"><label for="kMin">Nilai Terendah <span class="req">*</span></label>
+              <input class="field-input" id="kMin" type="number" min="0" max="99" step="1" value="${katrol?.min ?? 60}" />
+              <small>Diisi nilai di bawah nilai tertinggi, misal 60.</small></div>
+            <div class="form-error" role="alert"></div>
+          </form>`;
+        modal.foot.innerHTML = `
+          <button type="button" class="btn btn-ghost" data-act="cancel">Batal</button>
+          <button type="button" class="btn btn-solid" data-act="save">Terapkan →</button>`;
+        modal.open();
+        const f = modal.body.querySelector("form");
+        const err = f.querySelector(".form-error");
+        f.querySelector("#kMaks").focus();
+        modal.foot.querySelector('[data-act="cancel"]').onclick = modal.close;
+        f.onsubmit = (e) => { e.preventDefault(); modal.foot.querySelector('[data-act="save"]').click(); };
+        modal.foot.querySelector('[data-act="save"]').onclick = () => {
+          const maks = Number(f.querySelector("#kMaks").value), min = Number(f.querySelector("#kMin").value);
+          const salah = !Number.isInteger(maks) || maks < 1 || maks > 100 ? "Nilai Tertinggi harus bilangan bulat 1–100."
+            : !Number.isInteger(min) || min < 0 || min >= maks ? "Nilai Terendah harus bilangan bulat di bawah Nilai Tertinggi." : "";
+          if (salah) { err.textContent = salah; err.classList.add("show"); return; }
+          katrol = { maks, min };
+          modal.close();
+          tampilKatrol();
+          toast(`Remedial ${min}–${maks} aktif. Lihat kolom Hasil, lalu klik Isi & Unduh.`);
+        };
+      };
+      document.getElementById("resetBtn").onclick = () => { berkas.splice(0).forEach((b) => b.el.remove()); aksi.hidden = true; };
+
+      // ---------------------------------------------------------- isi & unduh
+      function unduhBlob(blob, nama) {
+        const a = document.createElement("a");
+        a.href = URL.createObjectURL(blob);
+        a.download = nama;
+        document.body.appendChild(a);
+        a.click();
+        setTimeout(() => { URL.revokeObjectURL(a.href); a.remove(); }, 2000);
+      }
+
+      document.getElementById("isiBtn").onclick = async (ev) => {
+        const btn = ev.currentTarget;
+        const siapIsi = berkas.filter((b) => !b.galat && b.nilai?.jadwal.length && b.sheets.some((sh) => b.sumber[sh.nama]));
+        if (!siapIsi.length) return toast("Belum ada sheet dengan sumber nilai. Pilih sumber nilai dulu.", true);
+        btn.disabled = true;
+        btn.textContent = "Memproses...";
+        try {
+          const hasil = [];
+          let total = 0;
+          for (const b of siapIsi) {
+            const data = await R.baca(await b.file.arrayBuffer(), b.file.name); // salinan baru dari file asli
+            for (const sh of data.sheets) {
+              const sumber = b.sumber[sh.nama];
+              if (!sumber) continue;
+              const nilaiBaris = nilaiSheet(b, sh).peta;
+              total += await R.isiSheet(data, sh, nilaiBaris, timpaEl.checked);
+            }
+            hasil.push({ nama: b.file.name, blob: await R.simpan(data, "blob") });
+          }
+          if (hasil.length === 1) unduhBlob(hasil[0].blob, hasil[0].nama);
+          else {
+            const JSZip = await R.loadZip();
+            const zip = new JSZip();
+            hasil.forEach((h) => zip.file(h.nama, h.blob));
+            unduhBlob(await zip.generateAsync({ type: "blob" }), `Nilai RDM ${new Date().toISOString().slice(0, 10)}.zip`);
+          }
+          toast(`${total} nilai diisikan ke ${hasil.length} file. Unggah file tersebut ke RDM.`);
+        } catch (e) {
+          toast(e.message, true);
+        } finally {
+          btn.disabled = false;
+          btn.innerHTML = "⬇ Isi &amp; Unduh";
+        }
+      };
+    })();
+  </script>
+</body>
+</html>

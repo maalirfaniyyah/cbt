@@ -111,7 +111,9 @@
         "Bank Soal", "Jadwal", "Token", "Cetak", "Status Siswa",
         "Hasil Ujian", "Analisis Soal", "Rekap Nilai"
       ]
-    }
+    },
+    { section: "RAPOR" },
+    { icon: "📄", title: "Setting Rapor" }
   ];
 
   const SISWA_TREE = [

@@ -567,4 +567,11 @@
     refreshPeriodeLabel,
     refreshFavicon
   };
+
+  // popup pengumuman baru (operator & guru)
+  if (pageAllowed && ["operator", "guru"].includes(role) && auth?.db) {
+    const s = document.createElement("script");
+    s.src = "/assets/pengumuman.js?v=1";
+    document.body.appendChild(s);
+  }
 })();

@@ -18,7 +18,7 @@ import { fileURLToPath } from "node:url";
 import { DatabaseSync } from "node:sqlite";
 import { spawn } from "node:child_process";
 
-const VERSI = "1.1.0";
+const VERSI = "1.1.1";
 const APP = path.dirname(fileURLToPath(import.meta.url));
 const WEB = process.env.CBT_WEB || (fs.existsSync(path.join(APP, "web", "ujian-siswa.html")) ? path.join(APP, "web") : path.join(APP, ".."));
 const DATA = process.env.CBT_DATA || (WEB === path.join(APP, "web") ? path.join(APP, "..", "data") : path.join(APP, "data"));

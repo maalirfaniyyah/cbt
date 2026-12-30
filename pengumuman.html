@@ -1,0 +1,302 @@
+<!DOCTYPE html>
+<html lang="id">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
+  <meta name="theme-color" content="#0f766e" id="themeColorMeta" />
+  <title>Pengumuman — CBT MA Al-Irfaniyyah</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:wght@400;500;600;700;800&display=swap" rel="stylesheet" />
+  <link rel="stylesheet" href="/assets/app.css?v=20" />
+  <style>
+    .pg-list { display: grid; gap: 12px; padding: 16px 18px 18px; }
+    .pg-item { border: 1px solid var(--border); border-radius: 14px; padding: 14px 16px; background: var(--surface); }
+    .pg-item.penting { border-color: #f59e0b; box-shadow: inset 4px 0 0 #f59e0b; }
+    .pg-item.lewat { opacity: 0.6; }
+    .pg-head { display: flex; gap: 10px; align-items: flex-start; }
+    .pg-head h3 { margin: 0; font-size: 1rem; flex: 1; }
+    .pg-isi { margin: 8px 0 10px; white-space: pre-wrap; line-height: 1.6; font-size: 0.92rem; overflow-wrap: anywhere; }
+    .pg-isi a { color: var(--primary, #0f766e); }
+    .pg-meta { display: flex; flex-wrap: wrap; gap: 6px 14px; font-size: 0.78rem; color: var(--text-muted); align-items: center; }
+    .pg-tag { display: inline-block; font-size: 0.72rem; font-weight: 700; padding: 2px 8px; border-radius: 999px; background: var(--surface-soft); border: 1px solid var(--border); }
+    .pg-tag.kuning { background: #fef3c7; border-color: #f59e0b; color: #92400e; }
+    .pg-empty { padding: 30px; text-align: center; color: var(--text-muted); }
+    .kelas-pilih { display: grid; grid-template-columns: repeat(auto-fill, minmax(140px, 1fr)); gap: 6px; max-height: 220px; overflow: auto; border: 1px solid var(--border); border-radius: 10px; padding: 10px; }
+    .kelas-pilih label, .cek { display: flex; gap: 6px; align-items: center; font-size: 0.9rem; cursor: pointer; }
+    .note { font-size: 0.8rem; color: var(--text-muted); line-height: 1.5; }
+    /* Server Ujian */
+    .su-card { margin-top: 18px; }
+    .su-dl .btn { text-decoration: none; }
+    .su-body { padding: 4px 18px 18px; display: grid; gap: 14px; }
+    .su-dl { display: flex; flex-wrap: wrap; gap: 12px; align-items: center; border: 1px dashed var(--border); border-radius: 14px; padding: 14px 16px; background: var(--surface-soft); }
+    .su-dl .su-info { flex: 1; min-width: 220px; font-size: 0.85rem; color: var(--text-muted); }
+    .su-dl .su-info b { color: var(--text); font-size: 0.95rem; }
+    .su-langkah { margin: 0; padding-left: 20px; line-height: 1.7; font-size: 0.9rem; }
+    .su-langkah li { margin-bottom: 4px; }
+    .su-body details { border: 1px solid var(--border); border-radius: 12px; padding: 10px 14px; }
+    .su-body summary { cursor: pointer; font-weight: 700; }
+    .su-body h4 { margin: 12px 0 4px; font-size: 0.9rem; }
+    .su-warn { border-left: 4px solid #f59e0b; background: #fffbeb; color: #78350f; padding: 10px 14px; border-radius: 8px; font-size: 0.85rem; line-height: 1.6; }
+    body.dark .su-warn { background: #3b2f12; color: #fde68a; }
+    body.dark .pg-tag.kuning { background: #3b2f12; color: #fde68a; }
+    code.k { background: var(--surface-soft); border: 1px solid var(--border); border-radius: 6px; padding: 0 5px; font-size: 0.85em; }
+  </style>
+  <script src="/assets/favicon.js?v=1"></script>
+</head>
+<body data-roles="operator,guru" data-page-title="Pengumuman">
+  <main class="content">
+
+    <section class="page-card">
+      <div class="page-card-head">
+        <div>
+          <h2>Pengumuman</h2>
+          <p id="intro">Pengumuman tampil untuk pengguna sesuai sasarannya setelah login.</p>
+        </div>
+        <div class="toolbar">
+          <select class="field-input filter-select" id="filter" aria-label="Filter">
+            <option value="">Semua pengumuman</option>
+            <option value="milik">Buatan saya</option>
+            <option value="aktif">Masih berlaku</option>
+          </select>
+          <button type="button" class="btn btn-ghost" id="reloadBtn" title="Muat ulang">↻</button>
+          <button type="button" class="btn btn-solid" id="addBtn">＋ Buat Pengumuman</button>
+        </div>
+      </div>
+      <div class="pg-list" id="list"><div class="pg-empty">Memuat...</div></div>
+    </section>
+
+    <section class="page-card su-card" id="suCard" hidden>
+      <div class="page-card-head">
+        <div>
+          <h2>📦 Server Ujian (ujian offline di lab)</h2>
+          <p>Paket untuk laptop operator agar siswa bisa ujian lewat WiFi/LAN lab tanpa internet. Hanya terlihat oleh operator.</p>
+        </div>
+      </div>
+      <div class="su-body">
+        <div class="su-dl">
+          <div class="su-info"><b>ServerUjian.zip</b> — versi 1.1.1 · ± 34 MB · Windows 10/11 (64-bit)<br />Sudah berisi Node.js, tidak perlu memasang apa-apa.</div>
+          <a class="btn btn-solid" href="/unduh/ServerUjian.zip" download>⬇ Unduh Server Ujian</a>
+        </div>
+        <div class="su-warn">
+          <b>Kalau zip/node.exe hilang setelah diunduh</b> (dihapus Windows Defender): buka <b>Windows Security → Virus &amp; threat protection → Manage settings → Exclusions → Add an exclusion → Folder</b>, pilih folder Server Ujian (mis. <code class="k">D:\ServerUjian</code>), lalu unduh/ekstrak ulang. File node.exe resmi bertanda tangan OpenJS Foundation, aman.
+        </div>
+        <div>
+          <h4>Cara pasang (cukup sekali)</h4>
+          <ol class="su-langkah">
+            <li>Unduh <b>ServerUjian.zip</b>, klik kanan → <b>Extract All</b> ke misalnya <code class="k">D:\ServerUjian</code>. Jangan dijalankan dari dalam zip.</li>
+            <li>Klik dua kali <b>Mulai Server Ujian.bat</b>. Jendela hitam jangan ditutup selama ujian.</li>
+            <li>Saat muncul izin <b>Windows Defender Firewall</b> untuk Node.js, centang <b>Private networks</b> → <b>Allow</b>. Tanpa ini perangkat siswa tidak bisa membuka Server Ujian.</li>
+            <li>Halaman admin terbuka di browser (<code class="k">http://localhost:8080/admin</code>). Isi <b>Nama Server Ujian</b> (mis. Lab 1) di Pengaturan.</li>
+          </ol>
+        </div>
+        <details>
+          <summary>Sebelum hari ujian (laptop perlu internet)</summary>
+          <ol class="su-langkah">
+            <li>Di halaman admin Server Ujian, <b>Login online</b> dengan akun operator website ini.</li>
+            <li>Klik <b>Unduh jadwal dari online</b>, pilih jadwal yang dikerjakan di lab, lalu Unduh. Jadwal itu terkunci di website: siswa hanya bisa mengerjakannya lewat Server Ujian.</li>
+            <li>Bank soal harus berstatus <b>Siap</b>. Kalau soal diperbaiki, unduh ulang jadwal yang sama (hasil yang sudah ada tetap aman).</li>
+            <li>Kalau password siswa diganti (User Siswa / Data Siswa), unduh ulang jadwalnya.</li>
+          </ol>
+        </details>
+        <details>
+          <summary>Hari ujian (internet tidak wajib)</summary>
+          <ol class="su-langkah">
+            <li>Nyalakan WiFi/router lab dan sambungkan laptop ke jaringan itu, lalu jalankan <b>Mulai Server Ujian.bat</b>.</li>
+            <li>Siswa membuka alamat di kartu <b>"Alamat untuk siswa"</b> (contoh <code class="k">http://192.168.1.10:8080</code>), login NISN + password kartu.</li>
+            <li>Token tampil besar di halaman admin dan berganti otomatis tiap 30 menit.</li>
+            <li>Menu <b>Status siswa</b> pada jadwal: <b>Reset login</b> (siswa pindah perangkat, jawaban tetap) dan <b>Selesaikan</b>.</li>
+            <li>Pengawas di ruang lain bisa membuka <code class="k">http://&lt;alamat-server&gt;/admin</code> dari HP bila <b>PIN pengawas</b> sudah diisi di Pengaturan.</li>
+          </ol>
+        </details>
+        <details>
+          <summary>Setelah ujian &amp; keadaan darurat</summary>
+          <ol class="su-langkah">
+            <li>Hasil terkirim otomatis tiap menit selama laptop tersambung internet dan masih login online, atau klik <b>Kirim hasil sekarang</b>. Pastikan <b>Hasil belum terkirim: 0</b> sebelum menghapus jadwal/folder.</li>
+            <li>Nilai dihitung di website (Hasil Ujian); essay dinilai guru di sana.</li>
+            <li>Laptop mati/restart: jalankan lagi <b>Mulai Server Ujian.bat</b>. Jawaban tersimpan di folder <code class="k">data</code>, siswa tinggal login lagi.</li>
+            <li>Laptop rusak: di website menu <b>Jadwal → Kembalikan ke online</b>, siswa mengerjakan lewat internet.</li>
+            <li><b>Pembaruan versi:</b> tutup jendela Server Ujian, ekstrak versi baru, salin semua isinya <b>kecuali folder <code class="k">data</code></b> ke folder lama, lalu jalankan lagi.</li>
+            <li>Folder <code class="k">data</code> berisi password siswa dan jawaban: jangan dibagikan. Kunci jawaban tidak pernah disimpan di laptop.</li>
+          </ol>
+        </details>
+      </div>
+    </section>
+  </main>
+
+  <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
+  <script src="/supabase-config.js"></script>
+  <script src="/supabase-client.js"></script>
+  <script src="/layout.js?v=11"></script>
+  <script src="/assets/crud.js?v=7"></script>
+  <script>
+    (() => {
+      if (!window.CBT_LAYOUT?.pageAllowed) return;
+      const db = CBT_AUTH.db;
+      const { toast, confirmDialog, createModal, esc } = CBT_CRUD;
+      const OP = CBT_LAYOUT.role === "operator";
+      const listEl = document.getElementById("list");
+      const filter = document.getElementById("filter");
+      const addBtn = document.getElementById("addBtn");
+      const modal = createModal();
+      let rows = [];
+      let kelasSaya = null;
+
+      document.getElementById("suCard").hidden = !OP;
+      document.getElementById("intro").textContent = OP
+        ? "Kirim pengumuman ke semua pengguna, guru, siswa, atau kelas tertentu. Pengumuman baru muncul sebagai popup sekali setelah pengguna login."
+        : "Anda bisa mengirim pengumuman ke siswa di kelas yang Anda walikan atau ajar. Pengumuman baru muncul sebagai popup sekali saat siswa membuka halaman ujian.";
+
+      const pesan = (error) => {
+        const m = error?.message || String(error);
+        if (error?.code === "PGRST202" || /Could not find the function/i.test(m)) return "Fitur pengumuman belum aktif di database (SQL 025).";
+        return m;
+      };
+      const fmt = (iso) => new Date(iso).toLocaleString("id-ID", { dateStyle: "medium", timeStyle: "short" });
+      const fmtTgl = (d) => new Date(d + "T00:00:00").toLocaleDateString("id-ID", { day: "numeric", month: "short", year: "numeric" });
+      // isi = teks biasa; tautan http(s) dijadikan link
+      const isiHtml = (t) => esc(t).replace(/https?:\/\/[^\s<]+[^\s<.,;:!?)\]'"]/g, (u) => `<a href="${u}" target="_blank" rel="noopener">${u}</a>`);
+      const sasaranTeks = (r) => ({ semua: "Semua pengguna", guru: "Guru & operator", siswa: "Semua siswa" })[r.sasaran] || `Kelas ${(r.kelas || []).join(", ")}`;
+
+      async function load() {
+        listEl.innerHTML = `<div class="pg-empty">Memuat...</div>`;
+        const { data, error } = await db.rpc("pengumuman_daftar");
+        if (error) { listEl.innerHTML = `<div class="pg-empty">${esc(pesan(error))}</div>`; return; }
+        rows = data || [];
+        window.CBT_PENGUMUMAN?.tandaiDibaca(rows.map((r) => r.id)); // (bila sudah dimuat; pengumuman.js juga menandai)
+        render();
+      }
+
+      function render() {
+        const f = filter.value;
+        const shown = rows.filter((r) => !f || (f === "milik" ? r.milik : !r.kedaluwarsa));
+        if (!shown.length) {
+          listEl.innerHTML = `<div class="pg-empty">${rows.length ? "Tidak ada pengumuman untuk filter ini." : "Belum ada pengumuman."}</div>`;
+          return;
+        }
+        listEl.innerHTML = shown.map((r) => `
+          <article class="pg-item ${r.penting ? "penting" : ""} ${r.kedaluwarsa ? "lewat" : ""}">
+            <div class="pg-head">
+              <h3>${r.penting ? "📌 " : ""}${esc(r.judul)}</h3>
+              ${r.boleh_ubah ? `<div class="row-actions">
+                <button type="button" class="btn btn-sm btn-icon-edit" data-edit="${r.id}">Edit</button>
+                <button type="button" class="btn btn-sm btn-icon-del" data-del="${r.id}">Hapus</button></div>` : ""}
+            </div>
+            <div class="pg-isi">${isiHtml(r.isi)}</div>
+            <div class="pg-meta">
+              <span class="pg-tag">${esc(sasaranTeks(r))}</span>
+              ${r.penting ? `<span class="pg-tag kuning">Penting</span>` : ""}
+              ${r.kedaluwarsa ? `<span class="pg-tag">Sudah tidak tampil</span>` : r.sampai ? `<span>Tampil s.d. ${esc(fmtTgl(r.sampai))}</span>` : ""}
+              <span>✍ ${esc(r.pembuat || "-")}${r.peran ? ` (${esc(r.peran)})` : ""}</span>
+              <span>🕘 ${esc(fmt(r.dibuat))}${r.diubah ? ` · diubah ${esc(fmt(r.diubah))}` : ""}</span>
+            </div>
+          </article>`).join("");
+      }
+
+      async function ambilKelas() {
+        if (kelasSaya) return kelasSaya;
+        const { data, error } = await db.rpc("pengumuman_kelas_saya");
+        if (error) throw new Error(pesan(error));
+        return (kelasSaya = data || []);
+      }
+
+      async function form(r) {
+        let kelas;
+        try { kelas = await ambilKelas(); } catch (e) { return toast(e.message, true); }
+        if (!OP && !kelas.length) return toast("Anda belum tercatat sebagai wali kelas atau pengajar di kelas mana pun (periode aktif). Hubungi operator.", true);
+        const baru = !r;
+        const sas = r?.sasaran || (OP ? "semua" : "kelas");
+        const dipilih = new Set(r?.kelas_ids || []);
+        modal.head.textContent = baru ? "Buat pengumuman" : "Edit pengumuman";
+        modal.body.innerHTML = `<form novalidate>
+            <div class="field"><label for="fJudul">Judul <span class="req">*</span></label>
+              <input class="field-input" id="fJudul" maxlength="150" autocomplete="off" value="${esc(r?.judul || "")}" placeholder="Mis. Jadwal PAS Semester Ganjil" /></div>
+            <div class="field"><label for="fIsi">Isi <span class="req">*</span></label>
+              <textarea class="field-input" id="fIsi" rows="7" maxlength="5000" placeholder="Tulis pengumuman. Tautan (https://...) otomatis bisa diklik.">${esc(r?.isi || "")}</textarea></div>
+            <div class="field"><label for="fSasaran">Ditujukan kepada <span class="req">*</span></label>
+              ${OP
+                ? `<select class="field-input" id="fSasaran">
+                    <option value="semua" ${sas === "semua" ? "selected" : ""}>Semua pengguna (operator, guru, siswa)</option>
+                    <option value="guru" ${sas === "guru" ? "selected" : ""}>Guru & operator</option>
+                    <option value="siswa" ${sas === "siswa" ? "selected" : ""}>Semua siswa</option>
+                    <option value="kelas" ${sas === "kelas" ? "selected" : ""}>Siswa kelas tertentu</option>
+                  </select>`
+                : `<input class="field-input" value="Siswa kelas yang dipilih" disabled /><input type="hidden" id="fSasaran" value="kelas" />`}
+            </div>
+            <div class="field" id="kelasField">
+              <label>Kelas <span class="req">*</span></label>
+              <div class="kelas-pilih">${kelas.map((k) => `<label><input type="checkbox" value="${k.id}" ${dipilih.has(k.id) ? "checked" : ""} /> ${esc(k.nama)}${k.wali ? " (wali)" : ""}</label>`).join("")}</div>
+            </div>
+            <div class="field"><label for="fSampai">Tampil sampai</label>
+              <input class="field-input" id="fSampai" type="date" value="${esc(r?.sampai || "")}" />
+              <small>Kosongkan agar selalu tampil. Setelah tanggal ini pengumuman disembunyikan dari pembaca.</small></div>
+            ${OP ? `<label class="cek"><input type="checkbox" id="fPenting" ${r?.penting ? "checked" : ""} /> 📌 Penting (disematkan paling atas)</label>` : ""}
+            <div class="form-error" role="alert"></div>
+          </form>`;
+        modal.foot.innerHTML = `
+          <button type="button" class="btn btn-ghost" data-act="cancel">Batal</button>
+          <button type="button" class="btn btn-solid" data-act="save">${baru ? "Kirim" : "Simpan"}</button>`;
+        modal.open();
+        const f = modal.body.querySelector("form");
+        const sasEl = f.querySelector("#fSasaran");
+        const kelasField = f.querySelector("#kelasField");
+        const errBox = f.querySelector(".form-error");
+        const saveBtn = modal.foot.querySelector('[data-act="save"]');
+        const showErr = (m) => { errBox.textContent = m; errBox.classList.toggle("show", Boolean(m)); };
+        const sinkron = () => (kelasField.hidden = sasEl.value !== "kelas");
+        sasEl.addEventListener("change", sinkron);
+        sinkron();
+        f.querySelector("#fJudul").focus();
+        modal.foot.querySelector('[data-act="cancel"]').onclick = modal.close;
+        saveBtn.onclick = async () => {
+          showErr("");
+          const judul = f.querySelector("#fJudul").value.trim();
+          const isi = f.querySelector("#fIsi").value.trim();
+          const kelasIds = [...f.querySelectorAll(".kelas-pilih input:checked")].map((c) => Number(c.value));
+          if (judul.length < 3) return showErr("Judul minimal 3 karakter.");
+          if (!isi) return showErr("Isi pengumuman wajib diisi.");
+          if (sasEl.value === "kelas" && !kelasIds.length) return showErr("Pilih minimal satu kelas.");
+          saveBtn.disabled = true;
+          saveBtn.textContent = "Menyimpan...";
+          const { error } = await db.rpc("pengumuman_simpan", {
+            p_id: r?.id ?? null, p_judul: judul, p_isi: isi, p_sasaran: sasEl.value,
+            p_kelas_ids: sasEl.value === "kelas" ? kelasIds : [], p_penting: Boolean(f.querySelector("#fPenting")?.checked),
+            p_sampai: f.querySelector("#fSampai").value || null
+          });
+          if (error) {
+            showErr(pesan(error));
+            saveBtn.disabled = false;
+            saveBtn.textContent = baru ? "Kirim" : "Simpan";
+            return;
+          }
+          modal.close();
+          toast(baru ? "Pengumuman dikirim." : "Pengumuman disimpan.");
+          load();
+        };
+      }
+
+      async function hapus(r) {
+        const ok = await confirmDialog({ title: "Hapus pengumuman?", message: `<b>${esc(r.judul)}</b> akan dihapus dan tidak tampil lagi.`, okText: "Hapus" });
+        if (!ok) return;
+        const { error } = await db.rpc("pengumuman_hapus", { p_id: r.id });
+        if (error) return toast(pesan(error), true);
+        toast("Pengumuman dihapus.");
+        load();
+      }
+
+      listEl.addEventListener("click", (e) => {
+        const b = e.target.closest("button");
+        if (!b) return;
+        const r = rows.find((x) => String(x.id) === (b.dataset.edit || b.dataset.del));
+        if (!r) return;
+        if (b.dataset.edit) form(r);
+        else hapus(r);
+      });
+      filter.addEventListener("change", render);
+      document.getElementById("reloadBtn").onclick = load;
+      addBtn.onclick = () => form(null);
+      load();
+    })();
+  </script>
+</body>
+</html>

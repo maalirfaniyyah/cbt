@@ -78,6 +78,7 @@
             <option value="belum">Belum diaktifkan</option>
           </select>
           <button type="button" class="btn btn-ghost" id="reloadBtn" title="Muat ulang">↻</button>
+          <button type="button" class="btn btn-ghost" id="unduhBtn" title="Unduh daftar akun guru (Excel) sesuai pencarian/filter">📥 Unduh</button>
           <button type="button" class="btn btn-solid" id="allOnBtn">✅ Aktifkan Semua</button>
           <button type="button" class="btn btn-danger" id="allOffBtn">⛔ Nonaktifkan Semua</button>
         </div>
@@ -385,6 +386,43 @@
         });
       }
 
+      // ------------------------------------------------------ unduh daftar akun
+      // Password tidak ikut: tersimpan terenkripsi di sistem login (hanya tampil saat aktifkan/reset).
+      async function unduhDaftar() {
+        if (!rows.length) return toast("Belum ada data guru.", true);
+        const q = search.value.trim().toLowerCase();
+        const st = statusFilter.value;
+        const list = rows.filter(
+          (r) => (!st || statusOf(r) === st) && (!q || `${r.nama} ${r.nuptk || ""} ${r.nip || ""} ${loginOf(r.akun)}`.toLowerCase().includes(q))
+        );
+        if (!list.length) return toast("Tidak ada guru yang cocok dengan pencarian/filter.", true);
+        const LABEL = { aktif: "Aktif", nonaktif: "Nonaktif", belum: "Belum diaktifkan" };
+        const XLSX = await loadXlsx();
+        const ws = XLSX.utils.json_to_sheet(
+          list.map((r, i) => ({
+            No: i + 1,
+            "Nama Guru": r.nama,
+            NUPTK: r.nuptk || "",
+            NIP: r.nip || "",
+            Username: r.akun ? loginOf(r.akun) : "",
+            "Status Akun": LABEL[statusOf(r)] + (!r.aktif ? " (guru nonaktif di Data Guru)" : ""),
+            "Login Terakhir": r.akun?.login_terakhir ? fmtTime(r.akun.login_terakhir) : "",
+            "Alamat Login": location.origin
+          }))
+        );
+        ws["!cols"] = [{ wch: 5 }, { wch: 36 }, { wch: 20 }, { wch: 22 }, { wch: 24 }, { wch: 22 }, { wch: 20 }, { wch: 34 }];
+        // NUPTK/NIP/username sebagai teks (jangan jadi angka 1,23E+15)
+        const rg = XLSX.utils.decode_range(ws["!ref"]);
+        for (let R = 1; R <= rg.e.r; R++) for (const C of [2, 3, 4]) {
+          const c = ws[XLSX.utils.encode_cell({ r: R, c: C })];
+          if (c) { c.t = "s"; c.v = String(c.v); }
+        }
+        const wb = XLSX.utils.book_new();
+        XLSX.utils.book_append_sheet(wb, ws, "User Guru");
+        XLSX.writeFile(wb, `user-guru-${today()}.xlsx`);
+        toast(`${list.length} akun guru diunduh. Password tidak ikut (tersimpan terenkripsi).`);
+      }
+
       // ------------------------------------------------------ aktifkan semua
       async function downloadAccounts(list) {
         const XLSX = await loadXlsx();
@@ -560,6 +598,7 @@
       search.addEventListener("input", render);
       statusFilter.addEventListener("change", render);
       document.getElementById("reloadBtn").onclick = load;
+      document.getElementById("unduhBtn").onclick = () => unduhDaftar().catch((err) => toast(err.message, true));
       document.getElementById("allOnBtn").onclick = activateAll;
       document.getElementById("allOffBtn").onclick = deactivateAll;
 

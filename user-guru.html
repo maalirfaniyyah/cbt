@@ -78,7 +78,7 @@
             <option value="belum">Belum diaktifkan</option>
           </select>
           <button type="button" class="btn btn-ghost" id="reloadBtn" title="Muat ulang">↻</button>
-          <button type="button" class="btn btn-ghost" id="unduhBtn" title="Unduh daftar akun guru (Excel) sesuai pencarian/filter">📥 Unduh</button>
+          <button type="button" class="btn btn-ghost" id="unduhBtn" title="Unduh daftar akun guru beserta password (Excel), sesuai pencarian/filter">📥 Unduh</button>
           <button type="button" class="btn btn-solid" id="allOnBtn">✅ Aktifkan Semua</button>
           <button type="button" class="btn btn-danger" id="allOffBtn">⛔ Nonaktifkan Semua</button>
         </div>
@@ -387,7 +387,8 @@
       }
 
       // ------------------------------------------------------ unduh daftar akun
-      // Password tidak ikut: tersimpan terenkripsi di sistem login (hanya tampil saat aktifkan/reset).
+      // Password = salinan terenkripsi yang dibuat operator (aktifkan/reset), dibuka oleh Edge Function
+      // (migration 021). Password yang diganti guru sendiri tidak diketahui.
       async function unduhDaftar() {
         if (!rows.length) return toast("Belum ada data guru.", true);
         const q = search.value.trim().toLowerCase();
@@ -397,6 +398,21 @@
         );
         if (!list.length) return toast("Tidak ada guru yang cocok dengan pencarian/filter.", true);
         const LABEL = { aktif: "Aktif", nonaktif: "Nonaktif", belum: "Belum diaktifkan" };
+        let sandi;
+        try {
+          ({ sandi } = await callFn({ action: "list_sandi" }));
+        } catch (err) {
+          throw new Error(/Aksi tidak dikenal/i.test(err.message)
+            ? "Edge Function kelola-akun-guru belum diperbarui, jadi password belum bisa diunduh."
+            : `Password tidak bisa diambil: ${err.message}`);
+        }
+        const kolomPw = (r) => {
+          if (!r.akun) return "";
+          const s = sandi[r.akun.user_id];
+          if (s?.password) return s.password;
+          if (s?.diganti_guru) return "(sudah diganti guru)";
+          return "(belum tersimpan — reset password)";
+        };
         const XLSX = await loadXlsx();
         const ws = XLSX.utils.json_to_sheet(
           list.map((r, i) => ({
@@ -405,22 +421,24 @@
             NUPTK: r.nuptk || "",
             NIP: r.nip || "",
             Username: r.akun ? loginOf(r.akun) : "",
+            Password: kolomPw(r),
             "Status Akun": LABEL[statusOf(r)] + (!r.aktif ? " (guru nonaktif di Data Guru)" : ""),
             "Login Terakhir": r.akun?.login_terakhir ? fmtTime(r.akun.login_terakhir) : "",
             "Alamat Login": location.origin
           }))
         );
-        ws["!cols"] = [{ wch: 5 }, { wch: 36 }, { wch: 20 }, { wch: 22 }, { wch: 24 }, { wch: 22 }, { wch: 20 }, { wch: 34 }];
-        // NUPTK/NIP/username sebagai teks (jangan jadi angka 1,23E+15)
+        ws["!cols"] = [{ wch: 5 }, { wch: 36 }, { wch: 20 }, { wch: 22 }, { wch: 24 }, { wch: 34 }, { wch: 22 }, { wch: 20 }, { wch: 34 }];
+        // NUPTK/NIP/username/password sebagai teks (jangan jadi angka 1,23E+15)
         const rg = XLSX.utils.decode_range(ws["!ref"]);
-        for (let R = 1; R <= rg.e.r; R++) for (const C of [2, 3, 4]) {
+        for (let R = 1; R <= rg.e.r; R++) for (const C of [2, 3, 4, 5]) {
           const c = ws[XLSX.utils.encode_cell({ r: R, c: C })];
           if (c) { c.t = "s"; c.v = String(c.v); }
         }
         const wb = XLSX.utils.book_new();
         XLSX.utils.book_append_sheet(wb, ws, "User Guru");
         XLSX.writeFile(wb, `user-guru-${today()}.xlsx`);
-        toast(`${list.length} akun guru diunduh. Password tidak ikut (tersimpan terenkripsi).`);
+        const belum = list.filter((r) => r.akun && !sandi[r.akun.user_id]?.password && !sandi[r.akun.user_id]?.diganti_guru).length;
+        toast(`${list.length} akun guru diunduh — file berisi password, simpan baik-baik.${belum ? ` ${belum} akun belum punya salinan password (reset dulu).` : ""}`);
       }
 
       // ------------------------------------------------------ aktifkan semua

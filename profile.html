@@ -152,6 +152,10 @@
         if (error) {
           return show(/different from the old/i.test(error.message) ? "Password baru sama dengan password lama." : `Gagal: ${error.message}`);
         }
+        // salinan password dari operator (akun_sandi) tidak berlaku lagi → hapus & tandai diganti guru
+        if (window.CBT_LAYOUT?.role === "guru") {
+          try { await db.rpc("sandi_diganti_sendiri"); } catch (_) { /* tidak wajib */ }
+        }
         form.reset();
         toast("Password berhasil diganti.");
       };

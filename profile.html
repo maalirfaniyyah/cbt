@@ -155,6 +155,8 @@
         // salinan password dari operator (akun_sandi) tidak berlaku lagi → hapus & tandai diganti guru
         if (window.CBT_LAYOUT?.role === "guru") {
           try { await db.rpc("sandi_diganti_sendiri"); } catch (_) { /* tidak wajib */ }
+        } else if (window.CBT_LAYOUT?.role === "operator") {
+          try { await db.functions.invoke("kelola-akun-guru", { body: { action: "admin_sandi_diganti" } }); } catch (_) { /* tidak wajib */ }
         }
         form.reset();
         toast("Password berhasil diganti.");

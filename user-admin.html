@@ -1,0 +1,368 @@
+<!DOCTYPE html>
+<html lang="id">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
+  <meta name="theme-color" content="#0f766e" id="themeColorMeta" />
+  <title>User Administrator — CBT MA Al-Irfaniyyah</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:wght@400;500;600;700;800&display=swap" rel="stylesheet" />
+  <link rel="stylesheet" href="/assets/app.css?v=20" />
+  <style>
+    .cred-box {
+      border: 1px solid var(--border);
+      background: var(--surface-soft);
+      border-radius: 12px;
+      padding: 12px 14px;
+      display: grid;
+      grid-template-columns: auto 1fr;
+      gap: 6px 14px;
+      font-size: 0.9rem;
+    }
+    .cred-box span { color: var(--text-muted); }
+    .pw-row { display: flex; gap: 6px; }
+    .pw-row .field-input { flex: 1; min-width: 0; }
+    .note { font-size: 0.8rem; color: var(--text-muted); line-height: 1.5; }
+    .saya { font-size: 0.72rem; margin-left: 6px; vertical-align: middle; }
+  </style>
+  <script src="/assets/favicon.js?v=1"></script>
+</head>
+<body data-roles="operator" data-page-title="User Administrator">
+  <main class="content">
+    <section class="page-card">
+      <div class="page-card-head">
+        <div>
+          <h2>User Administrator</h2>
+          <p>Akun operator mengelola semua data CBT. Login operator memakai email (tab <b>Operator</b> di halaman login).</p>
+        </div>
+        <div class="toolbar">
+          <input type="search" class="search-input" id="search" placeholder="Cari nama atau email..." aria-label="Cari" />
+          <button type="button" class="btn btn-ghost" id="reloadBtn" title="Muat ulang">↻</button>
+          <button type="button" class="btn btn-ghost" id="unduhBtn" title="Unduh daftar akun operator beserta password (Excel)">📥 Unduh</button>
+          <button type="button" class="btn btn-solid" id="addBtn">＋ Tambah Operator</button>
+        </div>
+      </div>
+      <div class="data-table-wrap">
+        <table class="data-table">
+          <thead>
+            <tr>
+              <th class="col-no">No</th>
+              <th>Nama</th>
+              <th>Email Login</th>
+              <th>Status</th>
+              <th>Login Terakhir</th>
+              <th class="col-actions">Aksi</th>
+            </tr>
+          </thead>
+          <tbody id="body"></tbody>
+        </table>
+      </div>
+      <div class="table-foot" id="foot"></div>
+    </section>
+  </main>
+
+  <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
+  <script src="/supabase-config.js"></script>
+  <script src="/supabase-client.js"></script>
+  <script src="/layout.js?v=9"></script>
+  <script src="/assets/crud.js?v=7"></script>
+  <script>
+    (() => {
+      if (!window.CBT_LAYOUT?.pageAllowed) return;
+      const db = CBT_AUTH.db;
+      const { toast, confirmDialog, createModal, esc } = CBT_CRUD;
+      const FN = "kelola-akun-guru";
+      const MIN_PW = 6;
+
+      const tbody = document.getElementById("body");
+      const foot = document.getElementById("foot");
+      const search = document.getElementById("search");
+      const modal = createModal();
+      let rows = [];
+
+      const today = () => new Date().toISOString().slice(0, 10);
+      const fmtTime = (iso) => (iso ? new Date(iso).toLocaleString("id-ID", { dateStyle: "medium", timeStyle: "short" }) : "Belum pernah");
+      const PW_CHARS = "ABCDEFGHJKMNPQRSTUVWXYZabcdefghjkmnpqrstuvwxyz23456789";
+      function generatePassword() {
+        const buf = new Uint32Array(10);
+        crypto.getRandomValues(buf);
+        const pw = Array.from(buf, (n) => PW_CHARS[n % PW_CHARS.length]).join("");
+        return /\d/.test(pw) && /[a-z]/.test(pw) && /[A-Z]/.test(pw) ? pw : generatePassword();
+      }
+
+      async function callFn(body) {
+        const { data, error } = await db.functions.invoke(FN, { body });
+        if (!error) return data;
+        let msg = "";
+        try { msg = (await error.context.json()).error || ""; } catch (_) {}
+        if (!msg && (error.context?.status === 404 || error.name === "FunctionsFetchError")) {
+          msg = `Fungsi server "${FN}" belum dipasang di Supabase, atau koneksi internet terputus.`;
+        }
+        if (/Aksi tidak dikenal/i.test(msg)) msg = `Edge Function ${FN} belum diperbarui untuk User Administrator.`;
+        throw new Error(msg || error.message);
+      }
+
+      let xlsxPromise = null;
+      function loadXlsx() {
+        xlsxPromise ||= new Promise((resolve, reject) => {
+          const s = document.createElement("script");
+          s.src = "https://cdn.sheetjs.com/xlsx-0.20.3/package/dist/xlsx.full.min.js";
+          s.onload = () => resolve(window.XLSX);
+          s.onerror = () => { xlsxPromise = null; reject(new Error("Gagal memuat modul Excel. Periksa koneksi internet.")); };
+          document.head.appendChild(s);
+        });
+        return xlsxPromise;
+      }
+
+      // ---------------------------------------------------------------- daftar
+      async function load() {
+        tbody.innerHTML = `<tr><td colspan="6" class="table-state">Memuat data...</td></tr>`;
+        foot.textContent = "";
+        try {
+          const { akun } = await callFn({ action: "admin_list" });
+          rows = akun.sort((a, b) => (b.saya ? 1 : 0) - (a.saya ? 1 : 0) || String(a.nama).localeCompare(String(b.nama), "id"));
+          render();
+        } catch (err) {
+          tbody.innerHTML = `<tr><td colspan="6" class="table-state">${esc(err.message)}</td></tr>`;
+        }
+      }
+
+      const cocok = (r) => {
+        const q = search.value.trim().toLowerCase();
+        return !q || `${r.nama} ${r.email}`.toLowerCase().includes(q);
+      };
+      const aktifCount = () => rows.filter((r) => r.aktif).length;
+
+      function render() {
+        const shown = rows.filter(cocok);
+        if (!shown.length) {
+          tbody.innerHTML = `<tr><td colspan="6" class="table-state">${rows.length ? "Tidak ada akun yang cocok dengan pencarian." : "Belum ada akun operator."}</td></tr>`;
+        } else {
+          tbody.innerHTML = shown.map((r, i) => {
+            const bisaMati = !r.saya && (!r.aktif || aktifCount() > 1);
+            const alasan = r.saya ? "Tidak bisa untuk akun sendiri" : "Harus tersisa minimal satu operator aktif";
+            const aksi = [
+              `<button type="button" class="btn btn-sm btn-ghost" data-ubah="${r.user_id}">Ubah Nama</button>`,
+              `<button type="button" class="btn btn-sm btn-icon-edit" data-reset="${r.user_id}">Reset Password</button>`,
+              r.aktif
+                ? `<button type="button" class="btn btn-sm btn-icon-del" data-off="${r.user_id}" ${bisaMati ? "" : `disabled title="${alasan}"`}>Nonaktifkan</button>`
+                : `<button type="button" class="btn btn-sm btn-solid" data-on="${r.user_id}">Aktifkan</button>`,
+              `<button type="button" class="btn btn-sm btn-icon-del" data-hapus="${r.user_id}" ${bisaMati ? "" : `disabled title="${alasan}"`}>Hapus</button>`
+            ].join("");
+            return `<tr>
+              <td class="col-no">${i + 1}</td>
+              <td>${esc(r.nama || "-")}${r.saya ? `<span class="badge badge-success saya">Anda</span>` : ""}</td>
+              <td class="mono">${esc(r.email || "-")}</td>
+              <td>${r.aktif ? `<span class="badge badge-success">Aktif</span>` : `<span class="badge badge-danger">Nonaktif</span>`}</td>
+              <td>${esc(fmtTime(r.login_terakhir))}</td>
+              <td class="col-actions"><div class="row-actions">${aksi}</div></td>
+            </tr>`;
+          }).join("");
+        }
+        foot.textContent = `${rows.length} operator • ${aktifCount()} aktif • ${rows.length - aktifCount()} nonaktif`;
+      }
+
+      // --------------------------------------------------------- data login
+      const credText = (nama, email, password) =>
+        `Login CBT MA Al-Irfaniyyah (Operator)\nNama: ${nama}\nAlamat: ${location.origin}\nPilih tab: Operator\nEmail: ${email}\nPassword: ${password}\n(Password bisa diganti sendiri di menu Profile)`;
+
+      function showCredentials(title, nama, email, password) {
+        modal.head.textContent = title;
+        modal.body.innerHTML = `
+          <p>Data login operator <b>${esc(nama)}</b>:</p>
+          <div class="cred-box">
+            <span>Alamat</span><b>${esc(location.origin)}</b>
+            <span>Tab</span><b>Operator</b>
+            <span>Email</span><b class="mono">${esc(email)}</b>
+            <span>Password</span><b class="mono">${esc(password)}</b>
+          </div>
+          <p class="note">Password ini juga bisa diunduh lagi lewat tombol 📥 Unduh (selama belum diganti sendiri di Profile).</p>`;
+        modal.foot.innerHTML = `
+          <button type="button" class="btn btn-ghost" data-act="copy">📋 Salin</button>
+          <button type="button" class="btn btn-solid" data-act="done">Selesai</button>`;
+        modal.foot.querySelector('[data-act="copy"]').onclick = async () => {
+          try { await navigator.clipboard.writeText(credText(nama, email, password)); toast("Data login disalin."); }
+          catch (_) { toast("Gagal menyalin otomatis. Catat secara manual.", true); }
+        };
+        modal.foot.querySelector('[data-act="done"]').onclick = modal.close;
+        modal.open();
+      }
+
+      // form umum: field = [{ id, label, value, type, mono, hint, pw }]
+      function formDialog({ title, intro = "", fields, saveText, onSave }) {
+        modal.head.textContent = title;
+        modal.body.innerHTML = `<form novalidate>
+            ${intro ? `<p>${intro}</p>` : ""}
+            ${fields.map((f) => `<div class="field">
+                <label for="f_${f.id}">${f.label} <span class="req">*</span></label>
+                ${f.pw
+                  ? `<div class="pw-row"><input class="field-input mono" id="f_${f.id}" autocomplete="off" value="${esc(f.value || "")}" />
+                     <button type="button" class="btn btn-ghost" data-regen="${f.id}" title="Buat password acak baru">🎲</button></div>`
+                  : `<input class="field-input${f.mono ? " mono" : ""}" id="f_${f.id}" type="${f.type || "text"}" autocomplete="off" value="${esc(f.value || "")}" />`}
+                ${f.hint ? `<small>${f.hint}</small>` : ""}
+              </div>`).join("")}
+            <div class="form-error" role="alert"></div>
+          </form>`;
+        modal.foot.innerHTML = `
+          <button type="button" class="btn btn-ghost" data-act="cancel">Batal</button>
+          <button type="button" class="btn btn-solid" data-act="save">${saveText}</button>`;
+        modal.open();
+        const form = modal.body.querySelector("form");
+        const errBox = form.querySelector(".form-error");
+        const saveBtn = modal.foot.querySelector('[data-act="save"]');
+        const showErr = (m) => { errBox.textContent = m; errBox.classList.toggle("show", Boolean(m)); };
+        form.querySelector("input")?.focus();
+        form.querySelectorAll("[data-regen]").forEach((b) => (b.onclick = () => (form.querySelector(`#f_${b.dataset.regen}`).value = generatePassword())));
+        modal.foot.querySelector('[data-act="cancel"]').onclick = modal.close;
+        form.onsubmit = (e) => { e.preventDefault(); saveBtn.click(); };
+        saveBtn.onclick = async () => {
+          showErr("");
+          const v = Object.fromEntries(fields.map((f) => [f.id, form.querySelector(`#f_${f.id}`).value.trim()]));
+          saveBtn.disabled = true;
+          saveBtn.textContent = "Memproses...";
+          try {
+            await onSave(v);
+          } catch (err) {
+            showErr(err.message);
+            saveBtn.disabled = false;
+            saveBtn.textContent = saveText;
+          }
+        };
+      }
+      const cekNama = (n) => { if (n.length < 2) throw new Error("Nama wajib diisi."); };
+      const cekEmail = (e) => { if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(e)) throw new Error("Format email tidak valid."); };
+      const cekPw = (p) => { if (p.length < MIN_PW) throw new Error(`Password minimal ${MIN_PW} karakter.`); };
+
+      // ---------------------------------------------------------------- aksi
+      function tambah() {
+        formDialog({
+          title: "Tambah Operator",
+          intro: "Operator bisa mengelola <b>semua</b> data CBT. Berikan hanya kepada petugas yang dipercaya.",
+          fields: [
+            { id: "nama", label: "Nama" },
+            { id: "email", label: "Email login", type: "email", mono: true, hint: "Dipakai untuk login di tab Operator. Tidak perlu email aktif, tapi harus berformat email." },
+            { id: "pw", label: "Password", pw: true, value: generatePassword(), hint: `Minimal ${MIN_PW} karakter. Sudah dibuatkan acak, boleh diganti.` }
+          ],
+          saveText: "Tambah",
+          onSave: async ({ nama, email, pw }) => {
+            cekNama(nama); cekEmail(email.toLowerCase()); cekPw(pw);
+            await callFn({ action: "admin_create", nama, email: email.toLowerCase(), password: pw });
+            showCredentials("Operator berhasil ditambahkan", nama, email.toLowerCase(), pw);
+            load();
+          }
+        });
+      }
+
+      function ubahNama(r) {
+        formDialog({
+          title: "Ubah nama operator",
+          fields: [{ id: "nama", label: "Nama", value: r.nama }],
+          saveText: "Simpan",
+          onSave: async ({ nama }) => {
+            cekNama(nama);
+            await callFn({ action: "admin_ubah", user_id: r.user_id, nama });
+            modal.close();
+            toast("Nama disimpan.");
+            load();
+          }
+        });
+      }
+
+      function resetPassword(r) {
+        formDialog({
+          title: "Reset password",
+          intro: `Password baru untuk <b>${esc(r.nama)}</b> (<span class="mono">${esc(r.email)}</span>). Password lama tidak berlaku lagi.${r.saya ? " <b>Ini akun Anda sendiri</b> — pakai password baru saat login berikutnya." : ""}`,
+          fields: [{ id: "pw", label: "Password baru", pw: true, value: generatePassword(), hint: `Minimal ${MIN_PW} karakter.` }],
+          saveText: "Simpan Password",
+          onSave: async ({ pw }) => {
+            cekPw(pw);
+            await callFn({ action: "admin_reset", user_id: r.user_id, password: pw });
+            showCredentials("Password berhasil diganti", r.nama, r.email, pw);
+          }
+        });
+      }
+
+      async function setAktif(r, aktif) {
+        if (!aktif) {
+          const ok = await confirmDialog({
+            title: "Nonaktifkan operator?",
+            message: `<b>${esc(r.nama)}</b> tidak bisa login sampai diaktifkan lagi.`,
+            okText: "Nonaktifkan"
+          });
+          if (!ok) return;
+        }
+        try {
+          await callFn({ action: "admin_set_aktif", user_id: r.user_id, aktif });
+          toast(aktif ? `Akun ${r.nama} aktif kembali.` : `Akun ${r.nama} dinonaktifkan.`);
+          load();
+        } catch (err) { toast(err.message, true); }
+      }
+
+      async function hapus(r) {
+        const ok = await confirmDialog({
+          title: "Hapus akun operator?",
+          message: `Akun login <b>${esc(r.nama)}</b> (<span class="mono">${esc(r.email)}</span>) dihapus permanen. Data CBT yang pernah diolah tetap ada.`,
+          okText: "Hapus"
+        });
+        if (!ok) return;
+        try {
+          await callFn({ action: "admin_delete", user_id: r.user_id });
+          toast(`Akun ${r.nama} dihapus.`);
+          load();
+        } catch (err) { toast(err.message, true); }
+      }
+
+      // ------------------------------------------------------ unduh daftar akun
+      async function unduh() {
+        const list = rows.filter(cocok);
+        if (!list.length) return toast("Tidak ada akun untuk diunduh.", true);
+        const { sandi } = await callFn({ action: "list_sandi", peran: "operator" });
+        const pw = (r) => {
+          const s = sandi[r.user_id];
+          if (s?.password) return s.password;
+          if (s?.diganti_guru) return "(sudah diganti sendiri)";
+          return "(belum tersimpan — reset password)";
+        };
+        const XLSX = await loadXlsx();
+        const ws = XLSX.utils.json_to_sheet(list.map((r, i) => ({
+          No: i + 1,
+          Nama: r.nama,
+          "Email Login": r.email,
+          Password: pw(r),
+          Status: r.aktif ? "Aktif" : "Nonaktif",
+          "Login Terakhir": r.login_terakhir ? fmtTime(r.login_terakhir) : "",
+          "Alamat Login": location.origin,
+          Keterangan: "Pilih tab Operator saat login."
+        })));
+        ws["!cols"] = [{ wch: 5 }, { wch: 30 }, { wch: 32 }, { wch: 34 }, { wch: 12 }, { wch: 20 }, { wch: 34 }, { wch: 30 }];
+        const rg = XLSX.utils.decode_range(ws["!ref"]);
+        for (let R = 1; R <= rg.e.r; R++) { const c = ws[XLSX.utils.encode_cell({ r: R, c: 3 })]; if (c) { c.t = "s"; c.v = String(c.v); } }
+        const wb = XLSX.utils.book_new();
+        XLSX.utils.book_append_sheet(wb, ws, "User Administrator");
+        XLSX.writeFile(wb, `user-administrator-${today()}.xlsx`);
+        toast(`${list.length} akun operator diunduh — file berisi password, simpan baik-baik.`);
+      }
+
+      // ---------------------------------------------------------------- event
+      const cari = (id) => rows.find((r) => r.user_id === id);
+      tbody.addEventListener("click", (e) => {
+        const b = e.target.closest("button");
+        if (!b || b.disabled) return;
+        const r = cari(b.dataset.ubah || b.dataset.reset || b.dataset.off || b.dataset.on || b.dataset.hapus);
+        if (!r) return;
+        if (b.dataset.ubah) ubahNama(r);
+        else if (b.dataset.reset) resetPassword(r);
+        else if (b.dataset.off) setAktif(r, false);
+        else if (b.dataset.on) setAktif(r, true);
+        else if (b.dataset.hapus) hapus(r);
+      });
+      search.addEventListener("input", render);
+      document.getElementById("reloadBtn").onclick = load;
+      document.getElementById("addBtn").onclick = tambah;
+      document.getElementById("unduhBtn").onclick = () => unduh().catch((err) => toast(err.message, true));
+      load();
+    })();
+  </script>
+</body>
+</html>

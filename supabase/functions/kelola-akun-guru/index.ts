@@ -1,6 +1,6 @@
 // =====================================================================
 // A-CBT — Edge Function: kelola-akun-guru
-// Membuat / mereset password / menghapus akun login guru.
+// Membuat / mereset password / menghapus akun login guru dan operator.
 // Hanya bisa dipanggil oleh akun berperan OPERATOR.
 // Kunci rahasia (service role) hanya ada di server Supabase, tidak di website.
 //
@@ -13,7 +13,16 @@
 //   { action: "reset_password", user_id, password }
 //   { action: "set_aktif", user_ids: [...], aktif: true | false }   (nonaktif = blokir login)
 //   { action: "delete", user_id }
-//   { action: "list_sandi" }   → { sandi: { <user_id>: { password, diganti_guru } } }
+//   { action: "list_sandi", peran?: "guru" | "operator" }   → { sandi: { <user_id>: { password, diganti_guru } } }
+//
+// Akun OPERATOR (halaman User Administrator):
+//   { action: "admin_list" }
+//   { action: "admin_create", nama, email, password }
+//   { action: "admin_ubah", user_id, nama }
+//   { action: "admin_reset", user_id, password }
+//   { action: "admin_set_aktif", user_id, aktif }     (tidak untuk diri sendiri; minimal 1 operator aktif)
+//   { action: "admin_delete", user_id }                (tidak untuk diri sendiri; minimal 1 operator aktif)
+//   { action: "admin_sandi_diganti" }                  (operator mengganti password sendiri di Profile)
 //
 // Salinan password (migration 021, tabel akun_sandi): password yang dibuat
 // operator (create / reset_password) disimpan TERENKRIPSI AES-GCM agar bisa
@@ -216,9 +225,10 @@ Deno.serve(async (req) => {
     }
 
     // ---------------------------------------------------------------
-    // Salinan password akun guru (untuk unduhan operator).
+    // Salinan password akun guru / operator (untuk unduhan operator).
     case "list_sandi": {
-      const { data: guruIds, error: gErr } = await admin.from("profil").select("id").eq("peran", "guru");
+      const peran = body.peran === "operator" ? "operator" : "guru";
+      const { data: guruIds, error: gErr } = await admin.from("profil").select("id").eq("peran", peran);
       if (gErr) return json({ error: gErr.message }, 500);
       const ids = (guruIds ?? []).map((p) => p.id);
       const { data, error } = ids.length
@@ -259,6 +269,105 @@ Deno.serve(async (req) => {
       // Profil ikut terhapus (on delete cascade). Data guru & bank soalnya tetap ada.
       const { error } = await admin.auth.admin.deleteUser(target.id);
       if (error) return json({ error: `Gagal menghapus akun: ${error.message}` }, 500);
+      return json({ ok: true });
+    }
+
+    // ===============================================================
+    // AKUN OPERATOR (User Administrator)
+    // ---------------------------------------------------------------
+    case "admin_list": {
+      const { data: profils, error } = await admin.from("profil").select("id, nama").eq("peran", "operator");
+      if (error) return json({ error: error.message }, 500);
+      const { data: users, error: usersErr } = await admin.auth.admin.listUsers({ perPage: 1000 });
+      if (usersErr) return json({ error: usersErr.message }, 500);
+      const byId = new Map(users.users.map((u) => [u.id, u]));
+      return json({
+        akun: (profils ?? []).map((p) => ({
+          user_id: p.id,
+          nama: p.nama,
+          email: byId.get(p.id)?.email ?? null,
+          login_terakhir: byId.get(p.id)?.last_sign_in_at ?? null,
+          dibuat: byId.get(p.id)?.created_at ?? null,
+          aktif: !isBanned(byId.get(p.id)?.banned_until),
+          saya: p.id === caller.user.id
+        }))
+      });
+    }
+
+    case "admin_create": {
+      const nama = String(body.nama ?? "").trim();
+      const email = String(body.email ?? "").trim().toLowerCase();
+      const pwErr = checkPassword(body.password);
+      if (nama.length < 2) return json({ error: "Nama wajib diisi." }, 400);
+      if (!EMAIL_RE.test(email)) return json({ error: "Format email tidak valid." }, 400);
+      if (email.endsWith(`@${USERNAME_DOMAIN}`)) return json({ error: "Domain email ini khusus akun guru." }, 400);
+      if (pwErr) return json({ error: pwErr }, 400);
+      const { data: created, error: createErr } = await admin.auth.admin.createUser({
+        email, password: body.password as string, email_confirm: true, user_metadata: { nama }
+      });
+      if (createErr || !created?.user) {
+        const msg = /already|registered|exists/i.test(createErr?.message ?? "")
+          ? "Email ini sudah dipakai akun lain."
+          : `Gagal membuat akun: ${createErr?.message}`;
+        return json({ error: msg }, 400);
+      }
+      const { error: profilErr } = await admin.from("profil").insert({ id: created.user.id, peran: "operator", nama });
+      if (profilErr) {
+        await admin.auth.admin.deleteUser(created.user.id);
+        return json({ error: `Gagal menyimpan profil: ${profilErr.message}` }, 500);
+      }
+      const sandi_tersimpan = await simpanSandi(created.user.id, body.password as string);
+      return json({ ok: true, user_id: created.user.id, sandi_tersimpan });
+    }
+
+    case "admin_ubah":
+    case "admin_reset":
+    case "admin_set_aktif":
+    case "admin_delete": {
+      const id = typeof body.user_id === "string" ? body.user_id : "";
+      const { data: target } = await admin.from("profil").select("id, peran, nama").eq("id", id).maybeSingle();
+      if (target?.peran !== "operator") return json({ error: "Akun operator tidak ditemukan." }, 404);
+      const diriSendiri = target.id === caller.user.id;
+
+      if (body.action === "admin_ubah") {
+        const nama = String(body.nama ?? "").trim();
+        if (nama.length < 2) return json({ error: "Nama wajib diisi." }, 400);
+        const { error } = await admin.from("profil").update({ nama }).eq("id", target.id);
+        if (error) return json({ error: error.message }, 500);
+        return json({ ok: true });
+      }
+      if (body.action === "admin_reset") {
+        const pwErr = checkPassword(body.password);
+        if (pwErr) return json({ error: pwErr }, 400);
+        const { error } = await admin.auth.admin.updateUserById(target.id, { password: body.password as string });
+        if (error) return json({ error: `Gagal mengganti password: ${error.message}` }, 500);
+        const sandi_tersimpan = await simpanSandi(target.id, body.password as string);
+        return json({ ok: true, sandi_tersimpan });
+      }
+
+      // nonaktifkan / hapus: bukan diri sendiri, dan harus tersisa minimal 1 operator aktif lain
+      const mati = body.action === "admin_delete" || body.aktif !== true;
+      if (mati) {
+        if (diriSendiri) return json({ error: "Tidak bisa menonaktifkan atau menghapus akun sendiri." }, 400);
+        const { data: ops } = await admin.from("profil").select("id").eq("peran", "operator");
+        const { data: users } = await admin.auth.admin.listUsers({ perPage: 1000 });
+        const byId = new Map((users?.users ?? []).map((u) => [u.id, u]));
+        const aktifLain = (ops ?? []).filter((o) => o.id !== target.id && byId.has(o.id) && !isBanned(byId.get(o.id)?.banned_until));
+        if (!aktifLain.length) return json({ error: "Harus tersisa minimal satu operator aktif." }, 400);
+      }
+      if (body.action === "admin_delete") {
+        const { error } = await admin.auth.admin.deleteUser(target.id);
+        if (error) return json({ error: `Gagal menghapus akun: ${error.message}` }, 500);
+        return json({ ok: true });
+      }
+      const { error } = await admin.auth.admin.updateUserById(target.id, { ban_duration: body.aktif === true ? "none" : "876000h" });
+      if (error) return json({ error: `Gagal mengubah status: ${error.message}` }, 500);
+      return json({ ok: true });
+    }
+
+    // operator mengganti password sendiri di Profile → salinan tidak berlaku
+    case "admin_sandi_diganti": {
+      await admin.from("akun_sandi").upsert({ user_id: caller.user.id, sandi: null, diganti_guru: true, diubah: new Date().toISOString() });
       return json({ ok: true });
     }
 

@@ -1,0 +1,244 @@
+<!DOCTYPE html>
+<html lang="id">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
+  <meta name="theme-color" content="#0f766e" id="themeColorMeta" />
+  <title>Siswa Kelas Saya — CBT MA Al-Irfaniyyah</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:wght@400;500;600;700;800&display=swap" rel="stylesheet" />
+  <link rel="stylesheet" href="/assets/app.css?v=20" />
+  <style>
+    .note { font-size: 0.8rem; color: var(--text-muted); line-height: 1.5; }
+    tr.nonaktif td { opacity: 0.6; }
+  </style>
+  <script src="/assets/favicon.js?v=1"></script>
+</head>
+<body data-roles="guru" data-page-title="Siswa Kelas Saya">
+  <main class="content">
+    <section class="page-card">
+      <div class="page-card-head">
+        <div>
+          <h2>Siswa Kelas Saya</h2>
+          <p id="intro">Sebagai wali kelas, Anda bisa menambah, mengedit, dan menonaktifkan siswa di kelas Anda.</p>
+        </div>
+        <div class="toolbar">
+          <select class="field-input filter-select" id="kelasFilter" aria-label="Kelas" hidden></select>
+          <select class="field-input filter-select" id="statusFilter" aria-label="Status">
+            <option value="">Semua status</option>
+            <option value="1">Aktif</option>
+            <option value="0">Nonaktif</option>
+          </select>
+          <input type="search" class="search-input" id="search" placeholder="Cari nama, NISN, NIS..." aria-label="Cari" />
+          <button type="button" class="btn btn-ghost" id="reloadBtn" title="Muat ulang">↻</button>
+          <button type="button" class="btn btn-solid" id="addBtn" disabled>＋ Tambah Siswa</button>
+        </div>
+      </div>
+      <div class="data-table-wrap">
+        <table class="data-table">
+          <thead>
+            <tr>
+              <th class="col-no">No</th>
+              <th>Nama Siswa</th>
+              <th>NISN</th>
+              <th>NIS</th>
+              <th>L/P</th>
+              <th>Kelas</th>
+              <th>Status</th>
+              <th class="col-actions">Aksi</th>
+            </tr>
+          </thead>
+          <tbody id="body"></tbody>
+        </table>
+      </div>
+      <div class="table-foot" id="foot"></div>
+    </section>
+  </main>
+
+  <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
+  <script src="/supabase-config.js"></script>
+  <script src="/supabase-client.js"></script>
+  <script src="/layout.js?v=10"></script>
+  <script src="/assets/crud.js?v=7"></script>
+  <script>
+    (() => {
+      if (!window.CBT_LAYOUT?.pageAllowed) return;
+      const db = CBT_AUTH.db;
+      const { toast, confirmDialog, createModal, esc } = CBT_CRUD;
+
+      const tbody = document.getElementById("body");
+      const foot = document.getElementById("foot");
+      const search = document.getElementById("search");
+      const kelasFilter = document.getElementById("kelasFilter");
+      const statusFilter = document.getElementById("statusFilter");
+      const addBtn = document.getElementById("addBtn");
+      const modal = createModal();
+      let kelas = [];
+      let rows = [];
+
+      const kelasNama = (id) => kelas.find((k) => k.id === id)?.nama || "-";
+      const pesan = (error) => {
+        const m = error?.message || String(error);
+        if (error?.code === "PGRST202" || /Could not find the function/i.test(m)) return "Fitur wali kelas belum aktif di database (SQL 023). Hubungi operator.";
+        return m;
+      };
+
+      async function load() {
+        tbody.innerHTML = `<tr><td colspan="8" class="table-state">Memuat data...</td></tr>`;
+        foot.textContent = "";
+        const { data, error } = await db.rpc("wali_siswa_data");
+        if (error) {
+          tbody.innerHTML = `<tr><td colspan="8" class="table-state">${esc(pesan(error))}</td></tr>`;
+          return;
+        }
+        kelas = data.kelas || [];
+        rows = data.siswa || [];
+        addBtn.disabled = !kelas.length;
+        kelasFilter.hidden = kelas.length < 2;
+        if (kelas.length > 1) {
+          const pilih = kelasFilter.value;
+          kelasFilter.innerHTML = `<option value="">Semua kelas</option>` + kelas.map((k) => `<option value="${k.id}">${esc(k.nama)}</option>`).join("");
+          kelasFilter.value = pilih;
+        }
+        document.getElementById("intro").innerHTML = kelas.length
+          ? `Anda wali kelas <b>${kelas.map((k) => esc(k.nama)).join(", ")}</b>. Anda bisa menambah, mengedit, dan menonaktifkan siswa di kelas ini. Pindah kelas dan password ujian diatur operator.`
+          : `Anda belum tercatat sebagai wali kelas. Operator mengatur wali kelas di menu Kelas / Rombel.`;
+        render();
+      }
+
+      function tampil() {
+        const q = search.value.trim().toLowerCase();
+        const k = kelasFilter.value;
+        const s = statusFilter.value;
+        return rows.filter((r) => (!k || String(r.kelas_id) === k) && (!s || String(Number(r.aktif)) === s) &&
+          (!q || `${r.nama} ${r.nisn || ""} ${r.nis || ""}`.toLowerCase().includes(q)));
+      }
+
+      function render() {
+        const shown = tampil();
+        if (!kelas.length) {
+          tbody.innerHTML = `<tr><td colspan="8" class="table-state">Belum ada kelas yang Anda walikan.</td></tr>`;
+        } else if (!rows.length) {
+          tbody.innerHTML = `<tr><td colspan="8" class="table-state">Belum ada siswa. Klik <b>＋ Tambah Siswa</b>.</td></tr>`;
+        } else if (!shown.length) {
+          tbody.innerHTML = `<tr><td colspan="8" class="table-state">Tidak ada siswa yang cocok.</td></tr>`;
+        } else {
+          tbody.innerHTML = shown.map((r, i) => `<tr class="${r.aktif ? "" : "nonaktif"}">
+              <td class="col-no">${i + 1}</td>
+              <td>${esc(r.nama)}</td>
+              <td class="mono">${esc(r.nisn || "-")}</td>
+              <td class="mono">${esc(r.nis || "-")}</td>
+              <td>${esc(r.jk || "-")}</td>
+              <td>${esc(kelasNama(r.kelas_id))}</td>
+              <td>${r.aktif ? `<span class="badge badge-success">Aktif</span>` : `<span class="badge badge-muted">Nonaktif</span>`}</td>
+              <td class="col-actions"><div class="row-actions">
+                <button type="button" class="btn btn-sm btn-icon-edit" data-edit="${r.id}">Edit</button>
+                ${r.aktif
+                  ? `<button type="button" class="btn btn-sm btn-icon-del" data-off="${r.id}">Nonaktifkan</button>`
+                  : `<button type="button" class="btn btn-sm btn-solid" data-on="${r.id}">Aktifkan</button>`}
+              </div></td>
+            </tr>`).join("");
+        }
+        const aktif = rows.filter((r) => r.aktif);
+        foot.textContent = `${rows.length} siswa • ${aktif.length} aktif (L ${aktif.filter((r) => r.jk === "L").length}, P ${aktif.filter((r) => r.jk === "P").length}) • ${rows.length - aktif.length} nonaktif`;
+      }
+
+      function form(r) {
+        const baru = !r;
+        modal.head.textContent = baru ? "Tambah siswa" : "Edit siswa";
+        const kelasAwal = r?.kelas_id || Number(kelasFilter.value) || kelas[0]?.id;
+        modal.body.innerHTML = `<form novalidate>
+            <div class="field"><label for="fNama">Nama Lengkap <span class="req">*</span></label>
+              <input class="field-input" id="fNama" autocomplete="off" value="${esc(r?.nama || "")}" placeholder="Ahmad Fauzi" /></div>
+            <div class="field"><label for="fNisn">NISN</label>
+              <input class="field-input mono" id="fNisn" inputmode="numeric" autocomplete="off" value="${esc(r?.nisn || "")}" placeholder="10 digit, boleh dikosongkan" />
+              <small>Dipakai siswa untuk login ujian.</small></div>
+            <div class="field"><label for="fNis">NIS</label>
+              <input class="field-input mono" id="fNis" inputmode="numeric" autocomplete="off" value="${esc(r?.nis || "")}" placeholder="Nomor induk sekolah" /></div>
+            <div class="field"><label for="fJk">Jenis Kelamin <span class="req">*</span></label>
+              <select class="field-input" id="fJk">
+                <option value="">— pilih —</option>
+                <option value="L" ${r?.jk === "L" ? "selected" : ""}>Laki-laki</option>
+                <option value="P" ${r?.jk === "P" ? "selected" : ""}>Perempuan</option>
+              </select></div>
+            <div class="field"><label for="fKelas">Kelas</label>
+              ${baru && kelas.length > 1
+                ? `<select class="field-input" id="fKelas">${kelas.map((k) => `<option value="${k.id}" ${k.id === kelasAwal ? "selected" : ""}>${esc(k.nama)}</option>`).join("")}</select>`
+                : `<input class="field-input" value="${esc(kelasNama(kelasAwal))}" disabled />`}
+              <small>${baru ? "Password ujian dibuat otomatis oleh sistem; operator yang mencetak kartu ujian." : "Pindah kelas hanya bisa dilakukan operator."}</small></div>
+            <div class="form-error" role="alert"></div>
+          </form>`;
+        modal.foot.innerHTML = `
+          <button type="button" class="btn btn-ghost" data-act="cancel">Batal</button>
+          <button type="button" class="btn btn-solid" data-act="save">${baru ? "Tambah" : "Simpan"}</button>`;
+        modal.open();
+        const f = modal.body.querySelector("form");
+        const errBox = f.querySelector(".form-error");
+        const saveBtn = modal.foot.querySelector('[data-act="save"]');
+        const showErr = (m) => { errBox.textContent = m; errBox.classList.toggle("show", Boolean(m)); };
+        f.querySelector("#fNama").focus();
+        modal.foot.querySelector('[data-act="cancel"]').onclick = modal.close;
+        f.onsubmit = (e) => { e.preventDefault(); saveBtn.click(); };
+        saveBtn.onclick = async () => {
+          showErr("");
+          const nama = f.querySelector("#fNama").value.trim();
+          const nisn = f.querySelector("#fNisn").value.trim();
+          const jk = f.querySelector("#fJk").value;
+          if (nama.length < 2) return showErr("Nama siswa wajib diisi.");
+          if (nisn && nisn !== (r?.nisn || "") && !/^\d{10}$/.test(nisn)) return showErr("NISN harus 10 digit angka.");
+          if (!jk) return showErr("Jenis kelamin wajib dipilih.");
+          saveBtn.disabled = true;
+          saveBtn.textContent = "Menyimpan...";
+          const { error } = await db.rpc("wali_siswa_simpan", {
+            p_id: r?.id ?? null,
+            p_kelas_id: baru ? Number(f.querySelector("#fKelas")?.value || kelasAwal) : null,
+            p_nama: nama,
+            p_nisn: nisn,
+            p_nis: f.querySelector("#fNis").value.trim(),
+            p_jk: jk
+          });
+          if (error) {
+            showErr(pesan(error));
+            saveBtn.disabled = false;
+            saveBtn.textContent = baru ? "Tambah" : "Simpan";
+            return;
+          }
+          modal.close();
+          toast(baru ? `${nama} ditambahkan. Minta operator mencetak kartu ujiannya.` : "Data siswa disimpan.");
+          load();
+        };
+      }
+
+      async function setAktif(r, aktif) {
+        if (!aktif) {
+          const ok = await confirmDialog({
+            title: "Nonaktifkan siswa?",
+            message: `<b>${esc(r.nama)}</b> tidak bisa login dan tidak ikut ujian sampai diaktifkan lagi (misalnya karena pindah sekolah). Nilai yang sudah ada tetap tersimpan.`,
+            okText: "Nonaktifkan"
+          });
+          if (!ok) return;
+        }
+        const { error } = await db.rpc("wali_siswa_aktif", { p_id: r.id, p_aktif: aktif });
+        if (error) return toast(pesan(error), true);
+        toast(aktif ? `${r.nama} aktif kembali.` : `${r.nama} dinonaktifkan.`);
+        load();
+      }
+
+      tbody.addEventListener("click", (e) => {
+        const b = e.target.closest("button");
+        if (!b) return;
+        const r = rows.find((x) => String(x.id) === (b.dataset.edit || b.dataset.off || b.dataset.on));
+        if (!r) return;
+        if (b.dataset.edit) form(r);
+        else setAktif(r, Boolean(b.dataset.on));
+      });
+      [kelasFilter, statusFilter].forEach((el) => el.addEventListener("change", render));
+      search.addEventListener("input", render);
+      document.getElementById("reloadBtn").onclick = load;
+      addBtn.onclick = () => form(null);
+      load();
+    })();
+  </script>
+</body>
+</html>

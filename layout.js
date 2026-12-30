@@ -4,6 +4,7 @@
     "Beranda": "/dashboard.html",
     "Profile": "/profile.html",
     "Pengumuman": "/pengumuman.html",
+    "Siswa Kelas Saya": "/wali-siswa.html",
     "Jadwal Ujian": "/jadwal.html",
     "Hasil Ujian": "/hasilujian.html",
     "Setting Rapor": "/settingrapor.html",
@@ -101,6 +102,7 @@
     { icon: "🖥️", title: "Beranda" },
     { icon: "👤", title: "Profile" },
     { icon: "📢", title: "Pengumuman" },
+    { icon: "🧑‍🎓", title: "Siswa Kelas Saya", wali: true }, // hanya tampil untuk wali kelas
     {
       icon: "🎓",
       title: "Ulangan / Ujian",
@@ -405,9 +407,23 @@
         btn.innerHTML = `<span class="nav-btn-left"><span class="nav-icon">${item.icon}</span><span class="nav-label">${item.title}</span></span>`;
         btn.addEventListener("click", () => navigateToMenu(item.title, btn, onMenuSelect));
         li.appendChild(btn);
+        if (item.wali) {
+          li.dataset.wali = "1";
+          li.hidden = sessionStorage.getItem("cbt_wali") !== "1" && initialActiveTitle !== item.title;
+        }
       }
       navList.appendChild(li);
     });
+  }
+
+  // menu khusus wali kelas: tampil bila guru ini wali sebuah kelas (kelas.wali_guru_id)
+  if (role === "guru" && auth?.db && navList?.querySelector("[data-wali]")) {
+    auth.db.rpc("wali_kelas_saya").then(({ data, error }) => {
+      if (error) return;
+      const wali = Array.isArray(data) && data.length > 0;
+      sessionStorage.setItem("cbt_wali", wali ? "1" : "0");
+      navList.querySelectorAll("[data-wali]").forEach((li) => (li.hidden = !wali));
+    }, () => {});
   }
 
   if (pageTitle && effectivePath !== "/dashboard.html") {

@@ -83,8 +83,44 @@
           </table>
         </div>
       </section>
+
+      <section class="card" id="logCard" hidden>
+        <div class="section-head">
+          <div>
+            <h2>Catatan Aktivitas Guru &amp; Wali Kelas</h2>
+            <p class="log-sub">Perubahan yang dilakukan akun guru (bank soal, soal, jadwal, token, pengawasan, nilai, data siswa oleh wali kelas). Aksi sejenis dalam 15 menit digabung.</p>
+          </div>
+          <div class="log-tools">
+            <select class="field-input filter-select" id="logKategori" aria-label="Kategori">
+              <option value="">Semua kategori</option>
+              <option>Siswa</option><option>Bank Soal</option><option>Soal</option><option>Jadwal</option>
+              <option>Pengawasan</option><option>Nilai</option><option>Akun</option>
+            </select>
+            <button type="button" class="btn btn-ghost" id="logReload" title="Muat ulang">↻</button>
+          </div>
+        </div>
+        <div class="table-wrap">
+          <table>
+            <thead><tr><th>Waktu</th><th>Guru</th><th>Aktivitas</th><th>Rincian</th></tr></thead>
+            <tbody id="logBody"></tbody>
+          </table>
+        </div>
+        <div class="log-foot"><button type="button" class="btn btn-ghost" id="logMore" hidden>Muat lebih banyak</button></div>
+      </section>
     </main>
   </div>
+  <style>
+    .log-sub { margin: 4px 0 0; font-size: 0.8rem; color: var(--text-muted); max-width: 640px; }
+    .log-tools { display: flex; gap: 8px; align-items: center; }
+    .log-foot { display: flex; justify-content: center; padding-top: 10px; }
+    .log-foot .btn[hidden] { display: none; }
+    #logCard[hidden] { display: none; }
+    .log-kat { display: inline-block; font-size: 0.7rem; font-weight: 700; padding: 2px 8px; border-radius: 999px; background: var(--surface-soft); border: 1px solid var(--border); margin-right: 6px; white-space: nowrap; }
+    .log-obj { display: block; font-size: 0.8rem; color: var(--text-muted); margin-top: 2px; }
+    .log-det { font-size: 0.8rem; color: var(--text-muted); max-width: 420px; }
+    .log-det details summary { cursor: pointer; color: var(--text); }
+    .log-waktu { white-space: nowrap; font-size: 0.85rem; }
+  </style>
 
   <script>
     const DASHBOARD_DATA = {
@@ -183,7 +219,7 @@
   <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
   <script src="/supabase-config.js"></script>
   <script src="/supabase-client.js"></script>
-  <script src="/layout.js?v=9"></script>
+  <script src="/layout.js?v=10"></script>
 
   <script>
     (() => {
@@ -206,6 +242,71 @@
         tokenStat.value = Array.from({ length: 6 }, () => chars[Math.floor(Math.random() * chars.length)]).join("");
         renderDashboardStats(data.stats);
       });
+    })();
+
+    // ---------------------------------------------- catatan aktivitas guru (operator)
+    (() => {
+      if (window.CBT_LAYOUT?.role !== "operator" || !window.CBT_AUTH?.db) return;
+      const db = CBT_AUTH.db;
+      const HAL = 30;
+      const card = document.getElementById("logCard");
+      const body = document.getElementById("logBody");
+      const more = document.getElementById("logMore");
+      const kat = document.getElementById("logKategori");
+      const esc = (s) => String(s ?? "").replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" })[c]);
+      let dimuat = 0;
+
+      const waktuTeks = (iso) => {
+        const t = new Date(iso);
+        const dtk = (Date.now() - t.getTime()) / 1000;
+        if (dtk < 60) return "baru saja";
+        if (dtk < 3600) return `${Math.floor(dtk / 60)} menit lalu`;
+        const hariIni = new Date().toDateString() === t.toDateString();
+        const jam = t.toLocaleTimeString("id-ID", { hour: "2-digit", minute: "2-digit" });
+        return hariIni ? `hari ini ${jam}` : `${t.toLocaleDateString("id-ID", { day: "numeric", month: "short", year: "numeric" })} ${jam}`;
+      };
+
+      function baris(r) {
+        const item = Array.isArray(r.detail) ? r.detail : [];
+        let rinci = "";
+        if (item.length === 1 && r.jumlah <= 1) rinci = esc(item[0]);
+        else if (item.length) {
+          const sisa = r.jumlah > item.length ? ` (+${r.jumlah - item.length} lagi)` : "";
+          rinci = `<details><summary>${r.jumlah}× — ${esc(item.slice(0, 3).join(", "))}${item.length > 3 ? ", …" : ""}</summary>${esc(item.join(", "))}${sisa}</details>`;
+        } else if (r.jumlah > 1) rinci = `${r.jumlah}×`;
+        return `<tr>
+          <td class="log-waktu" title="${esc(new Date(r.waktu).toLocaleString("id-ID"))}">${esc(waktuTeks(r.waktu))}</td>
+          <td>${esc(r.nama || "-")}</td>
+          <td><span class="log-kat">${esc(r.kategori)}</span>${esc(r.aksi)}${r.objek ? `<span class="log-obj">${esc(r.objek)}</span>` : ""}</td>
+          <td class="log-det">${rinci || "-"}</td>
+        </tr>`;
+      }
+
+      async function muat(tambah = false) {
+        if (!tambah) { dimuat = 0; body.innerHTML = `<tr><td colspan="4">Memuat catatan...</td></tr>`; }
+        let q = db.from("log_aktivitas").select("id, waktu, nama, kategori, aksi, objek, jumlah, detail")
+          .order("waktu", { ascending: false }).range(dimuat, dimuat + HAL - 1);
+        if (kat.value) q = q.eq("kategori", kat.value);
+        const { data, error } = await q;
+        card.hidden = false;
+        if (error) {
+          const belum = error.code === "42P01" || error.code === "PGRST205" || /log_aktivitas/.test(error.message || "");
+          body.innerHTML = `<tr><td colspan="4">${belum ? "Catatan aktivitas belum aktif (SQL 024 belum dijalankan)." : esc(error.message)}</td></tr>`;
+          more.hidden = true;
+          return;
+        }
+        const html = data.map(baris).join("");
+        if (!tambah) body.innerHTML = html || `<tr><td colspan="4">Belum ada aktivitas guru${kat.value ? " untuk kategori ini" : ""}.</td></tr>`;
+        else body.insertAdjacentHTML("beforeend", html);
+        dimuat += data.length;
+        more.hidden = data.length < HAL;
+      }
+
+      kat.addEventListener("change", () => muat());
+      document.getElementById("logReload").onclick = () => muat();
+      more.onclick = () => muat(true);
+      muat();
+      setInterval(() => { if (!document.hidden && dimuat <= HAL) muat(); }, 60000);
     })();
   </script>
 </body>

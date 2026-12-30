@@ -1,0 +1,280 @@
+<!DOCTYPE html>
+<html lang="id">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
+  <meta name="theme-color" content="#0f766e" id="themeColorMeta" />
+  <title>User Siswa — CBT MA Al-Irfaniyyah</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:wght@400;500;600;700;800&display=swap" rel="stylesheet" />
+  <link rel="stylesheet" href="/assets/app.css?v=20" />
+  <style>
+    .note { font-size: 0.8rem; color: var(--text-muted); line-height: 1.5; }
+    .sub { display: block; font-size: 0.75rem; color: var(--text-muted); margin-top: 2px; }
+    .bulk-bar { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; padding: 10px 18px; border-bottom: 1px solid var(--border); }
+    .bulk-bar .note { margin-right: auto; }
+  </style>
+  <script src="/assets/favicon.js?v=1"></script>
+</head>
+<body data-roles="operator" data-page-title="User Siswa">
+  <main class="content">
+    <section class="page-card">
+      <div class="page-card-head">
+        <div>
+          <h2>User Siswa</h2>
+          <p>Login siswa memakai <b>NISN + password ujian</b> (tab Siswa). Data siswa diubah di <a href="/siswa.html">Data Umum → Siswa</a>.</p>
+        </div>
+        <div class="toolbar">
+          <select class="field-input filter-select" id="kelasFilter" aria-label="Kelas"><option value="">Semua kelas</option></select>
+          <select class="field-input filter-select" id="statusFilter" aria-label="Status login">
+            <option value="">Semua status</option>
+            <option value="login">Sedang login</option>
+            <option value="ujian">Sedang ujian</option>
+            <option value="terkunci">Terkunci</option>
+            <option value="belum">Tidak login</option>
+          </select>
+          <input type="search" class="search-input" id="search" placeholder="Cari NISN atau nama..." aria-label="Cari" />
+          <button type="button" class="btn btn-ghost" id="reloadBtn" title="Muat ulang status login">↻</button>
+          <button type="button" class="btn btn-ghost" id="unduhBtn" title="Unduh NISN dan password siswa yang tampil (Excel, satu sheet per kelas)">📥 Unduh</button>
+        </div>
+      </div>
+      <div class="bulk-bar">
+        <span class="note" id="bulkInfo"></span>
+        <button type="button" class="btn btn-sm btn-ghost" id="bulkLogin">🔓 Reset Login yang tampil</button>
+        <button type="button" class="btn btn-sm btn-ghost" id="bulkPw">🔑 Password Baru yang tampil</button>
+      </div>
+      <div class="data-table-wrap">
+        <table class="data-table">
+          <thead>
+            <tr>
+              <th class="col-no">No</th>
+              <th>NISN</th>
+              <th>Nama</th>
+              <th>Kelas</th>
+              <th>Password</th>
+              <th>Status Login</th>
+              <th class="col-actions">Aksi</th>
+            </tr>
+          </thead>
+          <tbody id="body"></tbody>
+        </table>
+      </div>
+      <div class="table-foot" id="foot"></div>
+    </section>
+  </main>
+
+  <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
+  <script src="/supabase-config.js"></script>
+  <script src="/supabase-client.js"></script>
+  <script src="/layout.js?v=10"></script>
+  <script src="/assets/crud.js?v=7"></script>
+  <script>
+    (() => {
+      if (!window.CBT_LAYOUT?.pageAllowed) return;
+      const db = CBT_AUTH.db;
+      const { toast, confirmDialog, friendlyError, esc } = CBT_CRUD;
+
+      const tbody = document.getElementById("body");
+      const foot = document.getElementById("foot");
+      const search = document.getElementById("search");
+      const kelasFilter = document.getElementById("kelasFilter");
+      const statusFilter = document.getElementById("statusFilter");
+      const bulkInfo = document.getElementById("bulkInfo");
+      let rows = [];
+      let kelasList = [];
+      let statusSiap = true;
+
+      const today = () => new Date().toISOString().slice(0, 10);
+      const fmtTime = (iso) => (iso ? new Date(iso).toLocaleString("id-ID", { dateStyle: "medium", timeStyle: "short" }) : "");
+      // sama dengan Data Siswa: 6 karakter tanpa huruf/angka yang mirip (O/0, I/1/L)
+      const PW_CHARS = "ABCDEFGHJKMNPQRSTUVWXYZ23456789";
+      function generatePassword() {
+        const buf = new Uint32Array(6);
+        crypto.getRandomValues(buf);
+        return Array.from(buf, (n) => PW_CHARS[n % PW_CHARS.length]).join("");
+      }
+
+      let xlsxPromise = null;
+      function loadXlsx() {
+        xlsxPromise ||= new Promise((resolve, reject) => {
+          const s = document.createElement("script");
+          s.src = "https://cdn.sheetjs.com/xlsx-0.20.3/package/dist/xlsx.full.min.js";
+          s.onload = () => resolve(window.XLSX);
+          s.onerror = () => { xlsxPromise = null; reject(new Error("Gagal memuat modul Excel. Periksa koneksi internet.")); };
+          document.head.appendChild(s);
+        });
+        return xlsxPromise;
+      }
+
+      const statusOf = (r) => (r.st?.terkunci ? "terkunci" : r.st?.ujian ? "ujian" : r.st?.login ? "login" : "belum");
+      const kelasNama = (id) => kelasList.find((k) => k.id === id)?.nama || "-";
+
+      // ---------------------------------------------------------------- daftar
+      async function load(diam = false) {
+        if (!diam) tbody.innerHTML = `<tr><td colspan="7" class="table-state">Memuat data...</td></tr>`;
+        try {
+          const [{ data: kelas, error: kErr }, { data: siswa, error: sErr }, st] = await Promise.all([
+            db.from("kelas").select("id, nama, tingkat").order("tingkat").order("nama"),
+            db.from("siswa").select("id, nisn, nama, kelas_id, password_ujian").eq("aktif", true).order("nama"),
+            db.rpc("user_siswa_status")
+          ]);
+          if (kErr) throw new Error(friendlyError(kErr, "kelas"));
+          if (sErr) throw new Error(friendlyError(sErr, "siswa"));
+          statusSiap = !st.error;
+          const stById = new Map((st.data || []).map((x) => [x.siswa_id, x]));
+          if (!kelasList.length || kelasList.length !== kelas.length) {
+            const pilih = kelasFilter.value;
+            kelasFilter.innerHTML = `<option value="">Semua kelas</option>` + kelas.map((k) => `<option value="${k.id}">${esc(k.nama)}</option>`).join("");
+            kelasFilter.value = pilih;
+          }
+          kelasList = kelas;
+          const urutKelas = new Map(kelas.map((k, i) => [k.id, i]));
+          rows = siswa
+            .map((s) => ({ ...s, st: stById.get(s.id) || null }))
+            .sort((a, b) => (urutKelas.get(a.kelas_id) ?? 1e9) - (urutKelas.get(b.kelas_id) ?? 1e9) || a.nama.localeCompare(b.nama, "id"));
+          render();
+        } catch (err) {
+          if (!diam) tbody.innerHTML = `<tr><td colspan="7" class="table-state">${esc(err.message)}</td></tr>`;
+        }
+      }
+
+      function tampil() {
+        const q = search.value.trim().toLowerCase();
+        const k = kelasFilter.value;
+        const s = statusFilter.value;
+        return rows.filter(
+          (r) => (!k || String(r.kelas_id) === k) && (!s || statusOf(r) === s) && (!q || `${r.nisn || ""} ${r.nama}`.toLowerCase().includes(q))
+        );
+      }
+
+      function render() {
+        const shown = tampil();
+        if (!rows.length) {
+          tbody.innerHTML = `<tr><td colspan="7" class="table-state">Belum ada siswa aktif. Tambahkan atau impor di <a href="/siswa.html">Data Umum → Siswa</a>.</td></tr>`;
+        } else if (!shown.length) {
+          tbody.innerHTML = `<tr><td colspan="7" class="table-state">Tidak ada siswa yang cocok dengan filter/pencarian.</td></tr>`;
+        } else {
+          tbody.innerHTML = shown.map((r, i) => {
+            const st = r.st;
+            let badge;
+            if (!statusSiap) badge = `<span class="badge badge-muted">?</span>`;
+            else if (st?.terkunci) badge = `<span class="badge badge-danger">Terkunci</span><span class="sub">${st.gagal}× salah password (15 menit)</span>`;
+            else if (st?.ujian) badge = `<span class="badge badge-success">Sedang ujian</span><span class="sub">Perangkat …${esc(st.perangkat || "")} • ${esc(fmtTime(st.terakhir))}</span>`;
+            else if (st?.login) badge = `<span class="badge badge-success">Login</span><span class="sub">Perangkat …${esc(st.perangkat || "")} • ${esc(fmtTime(st.terakhir))}</span>`;
+            else badge = `<span class="badge badge-muted">Tidak login</span>${st?.gagal ? `<span class="sub">${st.gagal}× salah password</span>` : ""}`;
+            const perluReset = statusSiap && (st?.login || st?.terkunci || st?.gagal);
+            return `<tr>
+              <td class="col-no">${i + 1}</td>
+              <td class="mono">${esc(r.nisn || "-")}</td>
+              <td>${esc(r.nama)}</td>
+              <td>${esc(kelasNama(r.kelas_id))}</td>
+              <td class="mono">${esc(r.password_ujian)}</td>
+              <td>${badge}</td>
+              <td class="col-actions"><div class="row-actions">
+                <button type="button" class="btn btn-sm btn-icon-edit" data-login="${r.id}" ${perluReset ? "" : "disabled"} title="Keluarkan dari perangkat & lepas kunci perangkat ujian">Reset Login</button>
+                <button type="button" class="btn btn-sm btn-ghost" data-pw="${r.id}">Password Baru</button>
+              </div></td>
+            </tr>`;
+          }).join("");
+        }
+        const c = (s) => rows.filter((r) => statusOf(r) === s).length;
+        foot.textContent = statusSiap
+          ? `${rows.length} siswa aktif • ${c("login") + c("ujian")} sedang login (${c("ujian")} ujian) • ${c("terkunci")} terkunci`
+          : `${rows.length} siswa aktif • status login belum tersedia (SQL 022 belum dijalankan)`;
+        bulkInfo.textContent = `${shown.length} siswa tampil` + (kelasFilter.value ? ` di kelas ${kelasNama(Number(kelasFilter.value))}` : "");
+        document.getElementById("bulkLogin").disabled = !statusSiap || !shown.length;
+        document.getElementById("bulkPw").disabled = !shown.length;
+      }
+
+      // ---------------------------------------------------------------- aksi
+      async function resetLogin(list) {
+        const satu = list.length === 1;
+        const ok = await confirmDialog({
+          title: satu ? "Reset login siswa?" : `Reset login ${list.length} siswa?`,
+          message: (satu ? `<b>${esc(list[0].nama)}</b>` : `<b>${list.length} siswa</b> yang tampil`) +
+            ` dikeluarkan dari perangkatnya dan kunci perangkat ujiannya dilepas, jadi bisa login lagi di perangkat lain. Jawaban ujian yang sedang dikerjakan <b>tidak hilang</b>.`,
+          okText: "Reset Login"
+        });
+        if (!ok) return;
+        const { data, error } = await db.rpc("user_siswa_reset_login", { p_siswa_ids: list.map((r) => r.id) });
+        if (error) return toast(friendlyError(error), true);
+        toast(satu ? `Login ${list[0].nama} di-reset.` : `Login ${data.siswa} siswa di-reset (${data.sesi} sedang login).`);
+        load(true);
+      }
+
+      async function passwordBaru(list) {
+        const satu = list.length === 1;
+        const ok = await confirmDialog({
+          title: satu ? "Buat password baru?" : `Buat password baru untuk ${list.length} siswa?`,
+          message: (satu ? `Password ujian <b>${esc(list[0].nama)}</b>` : `Password ujian <b>${list.length} siswa</b> yang tampil`) +
+            ` diganti dengan password acak baru. Password lama tidak berlaku lagi — <b>kartu ujian yang sudah dicetak perlu dicetak ulang</b>, dan Server Ujian lab perlu mengunduh data ulang.`,
+          okText: "Buat Password Baru"
+        });
+        if (!ok) return;
+        let gagal = 0;
+        const hasil = [];
+        for (const r of list) {
+          const pw = generatePassword();
+          const { error } = await db.from("siswa").update({ password_ujian: pw }).eq("id", r.id);
+          if (error) gagal++;
+          else { r.password_ujian = pw; hasil.push(r); }
+        }
+        render();
+        if (gagal) toast(`${hasil.length} password diganti, ${gagal} gagal. Coba lagi.`, true);
+        else toast(satu ? `Password baru ${list[0].nama}: ${hasil[0].password_ujian}` : `${hasil.length} password baru dibuat. Klik 📥 Unduh untuk menyimpan daftarnya.`);
+      }
+
+      async function unduh() {
+        const list = tampil();
+        if (!list.length) return toast("Tidak ada siswa untuk diunduh.", true);
+        const XLSX = await loadXlsx();
+        const wb = XLSX.utils.book_new();
+        const perKelas = new Map();
+        list.forEach((r) => { const k = r.kelas_id ? kelasNama(r.kelas_id) : "Tanpa kelas"; if (!perKelas.has(k)) perKelas.set(k, []); perKelas.get(k).push(r); });
+        const dipakai = new Set();
+        for (const [kelas, anggota] of perKelas) {
+          const ws = XLSX.utils.json_to_sheet(anggota.map((r, i) => ({
+            No: i + 1,
+            NISN: r.nisn || "",
+            Nama: r.nama,
+            Kelas: kelas,
+            Password: r.password_ujian,
+            "Alamat Login": location.origin,
+            Keterangan: "Pilih tab Siswa, isi NISN dan password."
+          })));
+          ws["!cols"] = [{ wch: 5 }, { wch: 14 }, { wch: 32 }, { wch: 12 }, { wch: 12 }, { wch: 34 }, { wch: 36 }];
+          const rg = XLSX.utils.decode_range(ws["!ref"]);
+          for (let R = 1; R <= rg.e.r; R++) for (const C of [1, 4]) { const c = ws[XLSX.utils.encode_cell({ r: R, c: C })]; if (c) { c.t = "s"; c.v = String(c.v); } }
+          let nama = String(kelas).replace(/[\\/?*[\]:]/g, " ").slice(0, 31) || "Kelas";
+          for (let n = 2; dipakai.has(nama); n++) nama = `${nama.slice(0, 28)} ${n}`;
+          dipakai.add(nama);
+          XLSX.utils.book_append_sheet(wb, ws, nama);
+        }
+        const k = kelasFilter.value ? "-" + kelasNama(Number(kelasFilter.value)).replace(/[^\w.-]+/g, "_") : "";
+        XLSX.writeFile(wb, `user-siswa${k}-${today()}.xlsx`);
+        toast(`${list.length} siswa diunduh (${perKelas.size} kelas) — file berisi password, simpan baik-baik.`);
+      }
+
+      // ---------------------------------------------------------------- event
+      tbody.addEventListener("click", (e) => {
+        const b = e.target.closest("button");
+        if (!b || b.disabled) return;
+        const r = rows.find((x) => String(x.id) === (b.dataset.login || b.dataset.pw));
+        if (!r) return;
+        if (b.dataset.login) resetLogin([r]);
+        else passwordBaru([r]);
+      });
+      [kelasFilter, statusFilter].forEach((el) => el.addEventListener("change", render));
+      search.addEventListener("input", render);
+      document.getElementById("reloadBtn").onclick = () => load();
+      document.getElementById("unduhBtn").onclick = () => unduh().catch((err) => toast(err.message, true));
+      document.getElementById("bulkLogin").onclick = () => tampil().length && resetLogin(tampil());
+      document.getElementById("bulkPw").onclick = () => tampil().length && passwordBaru(tampil());
+      // status login diperbarui otomatis tiap 30 detik selama halaman terlihat
+      setInterval(() => { if (!document.hidden && !document.querySelector(".modal-backdrop.open")) load(true); }, 30000);
+      load();
+    })();
+  </script>
+</body>
+</html>

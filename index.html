@@ -113,6 +113,13 @@
       flex-shrink: 0;
     }
 
+    .brand-logo {
+      width: 40px;
+      height: 40px;
+      object-fit: contain;
+      flex-shrink: 0;
+    }
+
     .brand-info {
       min-width: 0;
     }
@@ -472,7 +479,8 @@
   <div class="container">
     <header class="topbar">
       <div class="brand">
-        <div class="brand-badge">A-CBT</div>
+        <div class="brand-badge" id="brandBadge">A-CBT</div>
+        <img class="brand-logo" id="brandLogo" alt="Logo madrasah" hidden />
         <div class="brand-info">
           <h1>MA Al-Irfaniyyah</h1>
           <p>Kutasirna, Cisaat, Sukabumi • TP 2026/2027</p>
@@ -574,6 +582,34 @@
   <script src="/supabase-config.js"></script>
   <script src="/supabase-client.js"></script>
   <script>
+    // Logo madrasah (Profile Sekolah) di header login; disimpan di browser, diperbarui bila berubah.
+    (() => {
+      const KUNCI = "cbt_logo";
+      const img = document.getElementById("brandLogo");
+      const badge = document.getElementById("brandBadge");
+      const tampil = (logo) => {
+        const ada = !!logo && /^data:image\//.test(logo);
+        if (ada) img.src = logo; else img.removeAttribute("src");
+        img.hidden = !ada;
+        badge.hidden = ada;
+      };
+      let simpan = null;
+      try { simpan = JSON.parse(localStorage.getItem(KUNCI) || "null"); } catch (_) {}
+      if (simpan?.logo) tampil(simpan.logo);
+      const db = window.CBT_AUTH?.db;
+      if (!db) return;
+      db.rpc("logo_publik", { p_diubah: simpan?.logo ? simpan.diubah : null }).then(({ data, error }) => {
+        if (error || !data || data.sama) return;
+        const logo = data.ada ? data.logo || null : null;
+        tampil(logo);
+        try {
+          if (logo) localStorage.setItem(KUNCI, JSON.stringify({ diubah: data.diubah, logo }));
+          else localStorage.removeItem(KUNCI);
+        } catch (_) {}
+        window.CBT_FAVICON?.dari(logo);
+      }, () => {});
+    })();
+
     const themeToggle = document.getElementById("themeToggle");
     const themeIcon = document.getElementById("themeIcon");
     const themeText = document.getElementById("themeText");

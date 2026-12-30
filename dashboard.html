@@ -111,6 +111,10 @@
   </div>
   <style>
     .log-sub { margin: 4px 0 0; font-size: 0.8rem; color: var(--text-muted); max-width: 640px; }
+    .dash-sub { font-size: 0.78rem; font-weight: 500; color: var(--text-muted); }
+    .dash-blok { display: block; margin-top: 2px; }
+    .badge.badge-info { background: #dbeafe; color: #1e40af; }
+    body.dark .badge.badge-info { background: #1e3a5f; color: #bfdbfe; }
     .log-tools { display: flex; gap: 8px; align-items: center; }
     .log-foot { display: flex; justify-content: center; padding-top: 10px; }
     .log-foot .btn[hidden] { display: none; }
@@ -232,6 +236,7 @@
       if (actionBtn) actionBtn.textContent = data.action;
 
       document.getElementById("panelHeading").textContent = `Dashboard — ${label}`;
+      if (role === "operator") return dashboardOperator();
       renderDashboardStats(data.stats);
       renderDashboardTable(data.columns, data.rows);
 
@@ -243,6 +248,72 @@
         renderDashboardStats(data.stats);
       });
     })();
+
+    // ---------------------------------------------- data asli dashboard operator (026)
+    function dashboardOperator() {
+      const db = window.CBT_AUTH?.db;
+      if (!db) return;
+      const esc = (s) => String(s ?? "").replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" })[c]);
+      const jam = (iso) => new Date(iso).toLocaleTimeString("id-ID", { hour: "2-digit", minute: "2-digit", timeZone: "Asia/Jakarta" });
+      const head = document.getElementById("panelHeading");
+      const btn = document.getElementById("panelActionBtn");
+      // tombol lama "Refresh Token" (contoh) → ke halaman Token yang sebenarnya
+      const link = document.createElement("a");
+      link.className = btn.className;
+      link.href = "/token.html";
+      link.textContent = "🔑 Kelola Token";
+      link.style.cssText = "text-decoration:none;display:inline-flex;align-items:center;";
+      btn.replaceWith(link);
+      const STATUS = {
+        belum: ["Belum mulai", "badge-muted"],
+        berlangsung: ["Berlangsung", "badge-success"],
+        selesai: ["Selesai", "badge-info"],
+        belum_diatur: ["Waktu belum diatur", "badge-danger"]
+      };
+
+      document.getElementById("tableHead").innerHTML = `<tr><th>Ruang / Sesi</th><th>Pengawas</th><th>Hadir</th><th>Status</th></tr>`;
+      const tbody = document.getElementById("tableBody");
+      tbody.innerHTML = `<tr><td colspan="4">Memuat data ujian hari ini...</td></tr>`;
+
+      async function muat() {
+        const { data: D, error } = await db.rpc("dashboard_operator");
+        if (error) {
+          const belum = error.code === "PGRST202" || /Could not find the function/i.test(error.message || "");
+          tbody.innerHTML = `<tr><td colspan="4">${belum ? "Data dashboard belum aktif (SQL 026 belum dijalankan)." : esc(error.message)}</td></tr>`;
+          return;
+        }
+        const s = D.stats;
+        const tok = s.token || [];
+        renderDashboardStats([
+          { label: "Ruang Ujian", value: s.ruang },
+          { label: "Sesi", value: s.sesi },
+          { label: "Bank Soal (siap)", value: `${s.bank_siap}<small class="dash-sub"> / ${s.bank}</small>` },
+          { label: "Jadwal Hari Ini", value: s.jadwal },
+          { label: "Token Hari Ini", value: tok.length ? `${esc(tok[0])}${tok.length > 1 ? `<small class="dash-sub"> +${tok.length - 1}</small>` : ""}` : "—" }
+        ]);
+        const tgl = new Date(D.tanggal + "T00:00:00").toLocaleDateString("id-ID", { weekday: "long", day: "numeric", month: "long", year: "numeric" });
+        head.innerHTML = `Ujian Hari Ini <small class="dash-sub">${esc(tgl)} · diperbarui ${esc(jam(D.sekarang))}</small>`;
+        const rows = D.ruang || [];
+        if (!rows.length) {
+          tbody.innerHTML = `<tr><td colspan="4">Tidak ada ujian terjadwal hari ini${D.harian ? ` (ada ${D.harian} ulangan harian guru)` : ""}.</td></tr>`;
+          return;
+        }
+        tbody.innerHTML = rows.map((r) => {
+          const [teks, kelas] = STATUS[r.status] || [r.status, "badge-muted"];
+          return `<tr>
+            <td><b>${esc(r.ruang)}</b> / ${esc(r.sesi)}
+              <small class="dash-sub dash-blok">${r.jam_mulai ? `${esc(jam(r.jam_mulai))}–${esc(jam(r.jam_akhir))}` : "Jam belum diatur"}${r.lokal ? " · 🖥 Server Ujian (data masuk setelah hasil dikirim)" : ""}</small></td>
+            <td>${r.pengawas ? esc(r.pengawas) : `<span class="dash-sub">Belum diatur</span>`}</td>
+            <td><b>${r.hadir} / ${r.peserta}</b>
+              <small class="dash-sub dash-blok">${r.mengerjakan} mengerjakan · ${r.selesai} selesai · ${r.login} login</small></td>
+            <td><span class="badge ${kelas}">${teks}</span></td>
+          </tr>`;
+        }).join("") + (D.harian ? `<tr><td colspan="4" class="dash-sub">+ ${D.harian} ulangan harian guru hari ini (tanpa ruang/sesi).</td></tr>` : "");
+      }
+      muat();
+      setInterval(() => { if (!document.hidden) muat(); }, 30000);
+      document.addEventListener("visibilitychange", () => { if (!document.hidden) muat(); });
+    }
 
     // ---------------------------------------------- catatan aktivitas guru (operator)
     (() => {
